@@ -51,15 +51,15 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
     }
 
     function getCurrentVideoFramePlan() {
-        const { timelineStops, monthsPerFrame } = getSceneState();
+        const { timelineStops, observationsPerFrame, cadence } = getSceneState();
         const { steps } = getConfiguredVideoPath();
         const hasMoves = steps.some(step => step.type === 'view');
         const seconds = hasMoves ? document.getElementById('videoTransition').valueAsNumber : 0;
         if (hasMoves && (!Number.isFinite(seconds) || seconds < 0.5 || seconds > 10)) {
             throw new Error('Seconds per move must be between 0.5 and 10.');
         }
-        return getVideoFramePlan(timelineStops.length, monthsPerFrame,
-            steps.map(step => ({ type: step.type, seconds: step.type === 'pause' ? step.seconds : seconds })));
+        return getVideoFramePlan(timelineStops.length, observationsPerFrame,
+            steps.map(step => ({ type: step.type, seconds: step.type === 'pause' ? step.seconds : seconds })), cadence);
     }
 
     function updateVideoPathControls() {
@@ -316,11 +316,12 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
             context.textAlign = 'left';
             context.fillText(caption, rect.x, rect.y + rect.height * 0.83, rect.width);
         }
-        if (currentDatasetKey === 'oceanph') {
+        if (['oceanph', 'era5', 'era5daily'].includes(currentDatasetKey)) {
             context.font = `400 ${Math.min(16 * pixelScale, rect.height * 0.07)}px ${fontFamily}`;
             context.fillStyle = '#aaaaaa';
             context.textAlign = 'left';
-            context.fillText('Copernicus Marine / LSCE | Recent estimates provisional', rect.x, rect.y + rect.height * 0.94, rect.width);
+            context.fillText(currentDatasetKey === 'oceanph' ? 'Copernicus Marine / LSCE | Recent estimates provisional'
+                : 'ERA5 | Copernicus Climate Pulse', rect.x, rect.y + rect.height * 0.94, rect.width);
         }
         if (currentDatasetKey === 'local') {
             context.font = `400 ${Math.min(16 * pixelScale, rect.height * 0.07)}px ${fontFamily}`;

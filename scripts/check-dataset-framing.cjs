@@ -194,7 +194,7 @@ async function checkTopFit(page, name) {
       await page.goto('http://127.0.0.1:8000/index.html');
       await page.waitForFunction(() => window.framingTest?.ready());
       const datasets = await page.locator('#datasetSelect option').evaluateAll(options => options.map(option => option.value));
-      assert.deepEqual(datasets, ['local', 'temperature', 'ocean', 'land', 'arctic', 'antarctic',
+      assert.deepEqual(datasets, ['local', 'temperature', 'era5', 'ocean', 'land', 'arctic', 'antarctic',
         'arcticvolume', 'sealevel', 'oceanph', 'co2', 'methane']);
       const states = [];
       for (const dataset of datasets.filter(key => key !== 'local')) {

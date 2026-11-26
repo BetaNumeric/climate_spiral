@@ -90,10 +90,12 @@ export function getVideoRecorderOptions(mimeType, width, height) {
   };
 }
 
-export function getVideoFramePlan(observationCount, monthsPerFrame, steps) {
-  if (!Number.isInteger(observationCount) || observationCount < 2) throw new Error('No monthly data is available to export.');
-  if (!Number.isInteger(monthsPerFrame) || monthsPerFrame < 1 || monthsPerFrame > 12) {
-    throw new Error('Choose between 1 and 12 months per frame.');
+export function getVideoFramePlan(observationCount, observationsPerFrame, steps, cadence = 'monthly') {
+  const daily = cadence === 'daily';
+  const max = daily ? 120 : 12;
+  if (!Number.isInteger(observationCount) || observationCount < 2) throw new Error(`No ${cadence} data is available to export.`);
+  if (!Number.isInteger(observationsPerFrame) || observationsPerFrame < 1 || observationsPerFrame > max) {
+    throw new Error(`Choose between 1 and ${max} ${daily ? 'days' : 'months'} per frame.`);
   }
   if (!Array.isArray(steps) || steps.length > MAX_VIDEO_PATH_STEPS || steps.some(step =>
     !['view', 'pause'].includes(step?.type) || !Number.isFinite(step.seconds)
@@ -101,19 +103,19 @@ export function getVideoFramePlan(observationCount, monthsPerFrame, steps) {
     throw new Error(`Choose up to ${MAX_VIDEO_PATH_STEPS} valid camera steps.`);
   }
   const startHoldFrames = Math.round(0.25 * VIDEO_EXPORT_FPS);
-  const drawSteps = Math.ceil((observationCount - 1) / monthsPerFrame);
+  const drawSteps = Math.ceil((observationCount - 1) / observationsPerFrame);
   const stepFrames = steps.map(step => Math.round(step.seconds * VIDEO_EXPORT_FPS));
   const turnFrames = stepFrames.reduce((total, frames) => total + frames, 0);
   const endHoldFrames = Math.round(0.5 * VIDEO_EXPORT_FPS);
   return {
-    observationCount, monthsPerFrame, startHoldFrames, drawSteps, stepFrames, turnFrames, endHoldFrames,
+    observationCount, observationsPerFrame, startHoldFrames, drawSteps, stepFrames, turnFrames, endHoldFrames,
     totalFrames: startHoldFrames + drawSteps + turnFrames + endHoldFrames,
   };
 }
 
 export function getVideoFrameTiming(frameIndex, plan) {
   const drawStep = Math.max(0, frameIndex - plan.startHoldFrames + 1);
-  const observationIndex = Math.min(plan.observationCount - 1, drawStep * plan.monthsPerFrame);
+  const observationIndex = Math.min(plan.observationCount - 1, drawStep * plan.observationsPerFrame);
   const turnStep = frameIndex - plan.startHoldFrames - plan.drawSteps;
   let moveIndex = 0;
   let stepStart = 0;

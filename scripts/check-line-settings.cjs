@@ -16,6 +16,7 @@ window.lineTest = {
     detail: CONFIG.curveSegments, sampling: pointsPerObservation,
     observations: timelineStops.length, capSides: endCapMesh.geometry.parameters.segments,
     vertices: spiralMesh.geometry.attributes.position.count, samples: generatedGeometryData.length,
+    capRings: spiralMesh.geometry.tubeCapRings.length,
     date: generatedGeometryData[Math.floor(animationIndex / (CONFIG.radialSegments * 6))].decimalYear,
     mix: layoutMix, colorMode: document.getElementById('colorMode').value,
     spacing: CONFIG.heightPerYear, cameraOffset: activeCamera.position.clone().sub(controls.target).toArray() }),
@@ -91,7 +92,25 @@ window.lineTest = {
       await page.goto('http://127.0.0.1:8000/index.html');
       await page.waitForFunction(() => window.lineTest?.ready());
       await page.evaluate(() => lineTest.prepare());
-      await page.click('#settingsBtn'); await page.click('#viewSettings > summary');
+      await page.click('#settingsBtn');
+      assert.deepEqual(await page.locator('.settings-body > details > summary').allTextContents(), ['View', 'Export', 'Data Source']);
+      assert.equal(await page.locator('.settings-body > details[open]').count(), 0);
+      assert.equal(await page.locator('#datasetSelect').isVisible(), true);
+      await page.screenshot({ path: join(output, name + '-settings-default.png') });
+      await page.click('#viewSettings > summary');
+      assert.equal(await page.locator('#viewSettings > .settings-section-content > :first-child #colorMode').isVisible(), true);
+      assert.equal(await page.locator('#viewSettings #speedSlider').isVisible(), true);
+      assert.equal(await page.locator('#cameraViewSelect').isHidden(), true);
+      assert.equal(await page.locator('#tubeSides').isHidden(), true);
+      await page.click('#advancedSettings > summary');
+      assert.equal(await page.locator('#viewSettings #advancedSettings #cameraViewSelect').isVisible(), true);
+      assert.equal(await page.locator('#fetchBtn').isHidden(), true);
+      await page.click('#dataSettings > summary');
+      assert.equal(await page.locator('#fetchBtn').isVisible(), true);
+      assert.equal(await page.locator('#fileUploadBtn').isVisible(), true);
+      assert.ok(await page.locator('.settings-body').evaluate(element => element.scrollWidth <= element.clientWidth));
+      await page.screenshot({ path: join(output, name + '-settings-advanced.png') });
+      await page.click('#dataSettings > summary');
       const original = await page.evaluate(() => lineTest.state());
       assert.equal(await page.locator('#tubeSides').inputValue(), '12');
       assert.equal(await page.locator('#curveSegments').inputValue(), '12');
@@ -106,7 +125,7 @@ window.lineTest = {
         await page.selectOption('#tubeSides', sides);
         const state = await page.evaluate(() => lineTest.state());
         assert.equal(state.sides, Number(sides)); assert.equal(state.capSides, Number(sides));
-        assert.equal(state.vertices, state.samples * Number(sides) + 2);
+        assert.equal(state.vertices, (state.samples + state.capRings) * Number(sides) + 2);
         assert.equal(state.date, original.date); assert.equal(state.observations, original.observations);
         assert.ok(Math.abs(state.progress - original.progress) < 1e-10);
       }

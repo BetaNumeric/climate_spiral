@@ -1,0 +1,47 @@
+name: Update GISTEMP
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Check after NASA's usual daytime release window.
+    - cron: '19 17 * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gistemp-update-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  update-gistemp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the updater and snapshot
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            /scripts/update-gistemp-data.mjs
+            /data/GLB.Ts+dSST.txt
+          sparse-checkout-cone-mode: false
+
+      - name: Check NASA for a new GISTEMP table
+        run: |
+          curl --fail --location --silent --show-error --retry 2 --max-time 45 \
+            'https://data.giss.nasa.gov/gistemp/tabledata_v4/GLB.Ts+dSST.txt' \
+            --output "$RUNNER_TEMP/gistemp.txt"
+          node scripts/update-gistemp-data.mjs "$RUNNER_TEMP/gistemp.txt"
+
+      - name: Commit changed GISTEMP snapshot
+        run: |
+          git add -- 'data/GLB.Ts+dSST.txt'
+          if git diff --cached --quiet; then
+            echo "No GISTEMP data changes."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update GISTEMP"
+          git pull --rebase
+          git push

@@ -37,7 +37,7 @@ export function getSvgPaths(samples, preserveMonthlyGaps = true) {
 
 export function createSpiralSvg({ samples, preserveMonthlyGaps = true, lineWidth, monthRadius, months,
     references = [], annotations = true, title, subtitle = '', description = '', sourceLabel, sourceHref,
-    legend, legendPercent = null, endYear, endValue, endDate }, document = globalThis.document) {
+    legend, legendPercent = null, endYear, endValue, endDate, endIsProvisional = false }, document = globalThis.document) {
     const paths = getSvgPaths(samples, preserveMonthlyGaps);
     if (!Number.isFinite(lineWidth) || lineWidth <= 0 || !Number.isFinite(monthRadius) || monthRadius <= 0
         || !Array.isArray(months) || months.length !== 12
@@ -64,7 +64,7 @@ export function createSpiralSvg({ samples, preserveMonthlyGaps = true, lineWidth
     add(svg, 'desc', { id: 'svg-description' }, `${description} Full-history top-down spiral; no 3D lighting or playback highlight. ${sourceLabel}: ${sourceHref}`);
     add(svg, 'metadata', {}, JSON.stringify({ source: sourceLabel, sourceUrl: sourceHref,
         projection: 'top-down spiral', through: endDate, colorCaption: legend.caption ?? '',
-        samples: samples.length, preserveMonthlyGaps }));
+        samples: samples.length, preserveMonthlyGaps, ...(endIsProvisional && { endIsProvisional }) }));
     const defs = add(svg, 'defs');
     add(svg, 'rect', { width: 1200, height: 1200, fill: '#000000' });
     const text = (parent, x, y, value, size, color = '#888888', extra = {}) => add(parent, 'text', {

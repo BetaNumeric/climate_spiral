@@ -46,7 +46,9 @@ The shared `CONFIG.sceneScale` setting in [`index.html`](../index.html) controls
 
 ## Data Updates
 
-The [Update climate data](../.github/workflows/update-climate-data.yml) workflow runs weekly on Fridays at 07:23 UTC and can be started manually. It refreshes the nine bundled datasets, runs the tests, and commits changed snapshots. The service worker caches the active data and parsers for offline use and checks local data files over the network when online.
+The [Update climate data](../.github/workflows/update-climate-data.yml) workflow checks eight bundled datasets daily at 07:23 UTC and can be started manually. It installs dependencies, runs the tests, and commits only when snapshots change. The service worker caches the active data and parsers for offline use and checks local data files over the network when online.
+
+[Update GISTEMP](../.github/workflows/update-gistemp.yml) checks just the NASA monthly table daily at 17:19 UTC and supports **Run workflow**. It checks out only the updater and snapshot, installs no dependencies, validates the table, and commits only when the file changes. Historical revisions are accepted; a failed download or lost month leaves the last good snapshot in place. The check does not generate daily observations. It publishes to the repository; [branch-based Pages deployments](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site#troubleshooting-publishing-from-a-branch) still need a separate deployment to serve the new file.
 
 Local Temperature's reanalysis source is fetched on demand in the browser, separately from these workflows. `local-temperature-data.mjs` handles geocoding, daily-to-monthly aggregation, baseline validation, and incremental updates; `local-temperature-ui.mjs` handles search, source, station/country selection, and cancellation. IndexedDB (`climate-spiral-local`, store `locations`) holds reanalysis snapshots, station/country catalogs and selected records, and location/source preferences. Completed reanalysis download batches survive cancellation or API limits. If persistent storage is unavailable, a session cache is used instead. Clearing site storage removes saved locations. Exact country names and codes are resolved from the bundled catalog; other queries use Open-Meteo's geocoding API.
 
@@ -62,6 +64,7 @@ To run an updater locally:
 
 | Dataset | Command |
 | --- | --- |
+| Global temperature (GISTEMP) | Download the [NASA table](https://data.giss.nasa.gov/gistemp/tabledata_v4/GLB.Ts+dSST.txt), then run `node scripts/update-gistemp-data.mjs <downloaded-file>` |
 | Ocean temperature | `node scripts/update-ocean-data.mjs` |
 | Land temperature | `node scripts/update-land-data.mjs` |
 | Arctic and Antarctic sea ice extent | `node scripts/update-sea-ice-data.mjs` |
@@ -70,11 +73,17 @@ To run an updater locally:
 | Global sea level | `node scripts/update-sea-level-data.mjs` |
 | Ocean surface pH | `python scripts/update_ocean_ph_data.py` (install `scripts/requirements-ocean-ph.txt` first) |
 
-NASA GISTEMP and Mauna Loa CO2 are downloaded directly by the workflow. The other updaters validate their source downloads before saving local snapshots. These nine datasets do not require credentials.
+Mauna Loa CO2 is downloaded directly by the climate-data workflow. The Node updaters validate their source downloads before saving local snapshots. These sources do not require credentials.
+
+### ERA5 Updates
+
+[Update ERA5 temperature](../.github/workflows/update-era5-data.yml) checks Climate Pulse daily at 08:19 UTC and supports **Run workflow**. `node scripts/update-era5-data.mjs` runs the same update locally without credentials. It validates both public CSVs and writes the monthly snapshot plus a separate `era5-daily.json` snapshot. The daily file is loaded only in Daily mode and cached on demand. Revisions are included; a failed, malformed, or truncated update leaves the last good snapshots intact. The workflow commits only changed snapshots, and the app's **Fetch Latest** refreshes the active same-origin snapshot.
+
+Push the workflow and initial snapshot together. This job updates the repository, not the site's deployment settings. [Branch-based GitHub Pages builds](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site#troubleshooting-publishing-from-a-branch) are not triggered by `GITHUB_TOKEN` pushes; use a Pages deployment that publishes the updated snapshot for automatic live-site updates.
 
 ### Ocean pH Updates
 
-The separate [Update ocean surface pH](../.github/workflows/update-ocean-ph.yml) workflow runs monthly on the 23rd at 08:41 UTC and supports **Run workflow**. No new secrets or account are required: the updater discovers Copernicus's published full-resolution Zarr stores through its public STAC catalogue. This is separate from the weekly nine-dataset updater. Push the workflow, parser, and initial snapshot together; with Actions enabled and contents-write permission allowed, scheduled updates can commit `data/ocean-ph.json` normally.
+The separate [Update ocean surface pH](../.github/workflows/update-ocean-ph.yml) workflow runs monthly on the 23rd at 08:41 UTC and supports **Run workflow**. No new secrets or account are required: the updater discovers Copernicus's published full-resolution Zarr stores through its public STAC catalogue. Push the workflow, parser, and initial snapshot together; with Actions enabled and contents-write permission allowed, scheduled updates can commit `data/ocean-ph.json` normally.
 
 For local processing, use Python 3.12 or later, preferably in a virtual environment, then run `python -m pip install -r scripts/requirements-ocean-ph.txt`. The first reduction downloads one global pH field per available month; later runs check monthly HTTP ETags and reuse matching means. No raw grid cache needs to be committed. Unchanged runs leave the file untouched. Revisions, new source versions/grids, and months promoted from provisional to reprocessed trigger fresh reduction. A failure leaves the existing JSON intact. Public service URLs are discovered, not tied to a particular storage bucket/version; changes to the expected native grid/chunk layout require explicit review.
 
@@ -92,7 +101,7 @@ Run `node scripts/check-dataset-framing.cjs` against the local server to check t
 
 ## Weather Station Updates
 
-The [Update weather stations](../.github/workflows/update-weather-stations.yml) workflow runs on the 8th of each month at 06:41 UTC and supports **Run workflow**. It uses the repository's existing Actions permissions; no extra token or secret is needed. The separate schedule limits bulk processing and repository changes. README video rotation uses the nine global datasets.
+The [Update weather stations](../.github/workflows/update-weather-stations.yml) workflow runs on the 8th of each month at 06:41 UTC and supports **Run workflow**. It uses the repository's existing Actions permissions; no extra token or secret is needed. The separate schedule limits bulk processing and repository changes. README video rotation does not use Local Temperature.
 
 Run `node scripts/update-station-data.mjs` to download NOAA's GHCN-Monthly v4 QCF archive, validate it, and generate `data/weather-stations/catalog.json` plus one JSON file per eligible station. Node.js 20+ and the system `tar` command are required. `node scripts/update-station-data.mjs --archive .cache/ghcn/source.tar.gz` reprocesses an already downloaded archive. The temporary source archive is removed after processing; `.cache/ghcn/` is ignored by Git for optional local copies.
 

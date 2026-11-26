@@ -1,0 +1,41 @@
+name: Update ERA5 temperature
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Give Climate Pulse's daily morning update time to finish.
+    - cron: '19 8 * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: era5-temperature-update
+  cancel-in-progress: false
+
+jobs:
+  update-era5:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Download and validate Climate Pulse data
+        run: node scripts/update-era5-data.mjs
+
+      - name: Test ERA5 data handling
+        run: node --test tests/era5-data.test.mjs
+
+      - name: Commit changed ERA5 snapshot
+        run: |
+          git add data/era5-temperature.json data/era5-daily.json
+          if git diff --cached --quiet; then
+            echo "No ERA5 data changes."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update ERA5 temperature"
+          git pull --rebase
+          git push

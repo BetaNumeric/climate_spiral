@@ -3,26 +3,26 @@ name: Update climate data
 on:
   workflow_dispatch:
   schedule:
-    # Fridays at 07:23 UTC.
-    - cron: "23 7 * * 5"
+    - cron: '23 7 * * *'
 
 permissions:
   contents: write
 
+concurrency:
+  group: climate-data-update-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   update-data:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
 
-      - name: Download latest source files
+      - name: Download latest Mauna Loa CO2 data
         run: |
-          curl --fail --location --silent --show-error \
-            "https://data.giss.nasa.gov/gistemp/tabledata_v4/GLB.Ts+dSST.txt" \
-            --output data/GLB.Ts+dSST.txt
-
           curl --fail --location --silent --show-error \
             "https://gml.noaa.gov/webdata/ccgg/trends/co2/co2_mm_mlo.txt" \
             --output data/co2_mm_mlo.txt
@@ -45,21 +45,29 @@ jobs:
       - name: Download and validate global sea level data
         run: node scripts/update-sea-level-data.mjs
 
-      - name: Install test dependencies
-        run: npm ci --ignore-scripts
-
-      - name: Test data handling
-        run: npm test
-
-      - name: Commit changed data files
+      - name: Check for updated snapshots
+        id: snapshots
         run: |
-          if git diff --quiet -- data/GLB.Ts+dSST.txt data/co2_mm_mlo.txt data/ch4_mm_gl.txt data/global-sea-level.json data/ocean-temperature.json data/land-temperature.json data/sea-ice-north.json data/sea-ice-south.json data/piomas-monthly.txt; then
+          git add -- data/co2_mm_mlo.txt data/ch4_mm_gl.txt data/global-sea-level.json data/ocean-temperature.json data/land-temperature.json data/sea-ice-north.json data/sea-ice-south.json data/piomas-monthly.txt
+          if git diff --cached --quiet; then
             echo "No data changes."
             exit 0
           fi
+          echo 'changed=true' >> "$GITHUB_OUTPUT"
 
+      - name: Install test dependencies
+        if: steps.snapshots.outputs.changed == 'true'
+        run: npm ci --ignore-scripts
+
+      - name: Test data handling
+        if: steps.snapshots.outputs.changed == 'true'
+        run: npm test
+
+      - name: Commit changed data files
+        if: steps.snapshots.outputs.changed == 'true'
+        run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/GLB.Ts+dSST.txt data/co2_mm_mlo.txt data/ch4_mm_gl.txt data/global-sea-level.json data/ocean-temperature.json data/land-temperature.json data/sea-ice-north.json data/sea-ice-south.json data/piomas-monthly.txt
           git commit -m "Update climate data"
+          git pull --rebase
           git push

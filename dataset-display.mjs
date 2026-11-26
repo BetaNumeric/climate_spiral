@@ -4,6 +4,7 @@ import { SEA_LEVEL_TICKS, seaLevelMmToSpiralValue, spiralValueToSeaLevelMm } fro
 import { SEA_ICE_MAX_EXTENT, SEA_ICE_TICKS, seaIceExtentToSpiralValue, spiralValueToSeaIceExtent } from './sea-ice-data.mjs';
 import { seaIceVolumeToSpiralValue, spiralValueToSeaIceVolume } from './sea-ice-volume-data.mjs';
 import { OCEAN_PH_AXIS_MIN, OCEAN_PH_TICKS, oceanPhToSpiralValue, spiralValueToOceanPh } from './ocean-ph-data.mjs';
+import { ERA5_BASELINE } from './era5-data.mjs';
 
 export const SEA_ICE_EXTENT_SCALE = {
     max: SEA_ICE_MAX_EXTENT, ticks: SEA_ICE_TICKS,
@@ -35,6 +36,8 @@ const seaIce = {
 };
 const displays = {
     temperature, ocean: temperature, land: temperature,
+    era5: { ...temperature, caption: `Anomaly vs ${ERA5_BASELINE}` },
+    era5daily: { ...temperature, caption: `Daily anomaly vs ${ERA5_BASELINE}` },
     arctic: seaIce, antarctic: seaIce,
     arcticvolume: {
         ...seaIce, unit: SEA_ICE_VOLUME_SCALE.unit,

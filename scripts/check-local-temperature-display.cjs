@@ -76,6 +76,7 @@ const fixtures = { era5: JSON.stringify(reanalysis),
       });
       await page.goto('http://127.0.0.1:8000/index.html'); await page.waitForFunction(() => temperatureTest?.ready());
       await page.click('#settingsBtn'); await page.click('#viewSettings > summary');
+      await page.click('#advancedSettings > summary');
       await page.uncheck('#smoothSpiralToggle'); await page.selectOption('#datasetSelect', 'local');
       await page.waitForFunction(() => document.getElementById('localStatus').textContent === 'Choose a location.');
       assert.equal(await page.locator('#localSource').inputValue(), 'station');

@@ -30,6 +30,7 @@ export const SECONDARY_DATASETS = [
   { key: 'methane', title: 'Global Methane' },
   { key: 'sealevel', title: 'Global Sea Level' },
   { key: 'oceanph', title: 'Ocean Surface pH' },
+  { key: 'era5', title: 'Global Air Temperature' },
 ];
 
 const TOP_START = '<!-- README_VIDEO_TOP_START -->';

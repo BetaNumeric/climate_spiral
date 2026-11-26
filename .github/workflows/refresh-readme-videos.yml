@@ -3,7 +3,7 @@ name: Refresh README videos
 on:
   workflow_dispatch:
   schedule:
-    # Run late in the month, after several weekly data refreshes (UTC).
+    # Run late in the month, after the usual monthly data releases (UTC).
     - cron: "37 8 22 * *"
 
 permissions:

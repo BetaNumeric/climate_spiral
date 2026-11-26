@@ -14,6 +14,8 @@ export function createSeasonalColorModel(data) {
     const observations = new Map();
     for (const entry of data) {
         entry.anomalies.forEach((value, index) => {
+            // A month-to-date point is not a published monthly mean.
+            if (entry.provisional && index === entry.anomalies.length - 1) return;
             const fraction = entry.fractions?.[index] ?? index / 12;
             const month = fraction * 12;
             const displayValue = entry.displayValues?.[index] ?? value;
@@ -160,7 +162,8 @@ export function recolorSpiral(geometry, data, radialSegments, colorAt) {
     for (const point of data) point.color.copy(colorAt(point));
     for (let vertex = 0; vertex < colors.count; vertex++) {
         const point = vertex < data.length * radialSegments ? Math.floor(vertex / radialSegments)
-            : vertex === data.length * radialSegments ? 0 : data.length - 1;
+            : vertex === data.length * radialSegments ? 0 : vertex === data.length * radialSegments + 1 ? data.length - 1
+                : geometry.tubeCapRings[Math.floor((vertex - data.length * radialSegments - 2) / radialSegments)];
         const color = data[point].color;
         colors.setXYZ(vertex, color.r, color.g, color.b);
     }

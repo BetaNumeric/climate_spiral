@@ -2,6 +2,14 @@ export function calendarYear(decimalYear) {
   return Math.floor(decimalYear + 1e-7);
 }
 
+export function calendarMonth(decimalYear) {
+  return Math.floor(decimalYear * 12 + 1e-6);
+}
+
+export function areAdjacentMonths(a, b) {
+  return calendarMonth(b) - calendarMonth(a) <= 1;
+}
+
 export function fitTopHalfHeight(baseHalfHeight, topRadius, aspect, polar, layout) {
   const topHalfHeight = topRadius / Math.min(1, aspect);
   // Blend endpoint sizes by tilt, not by the changing diagonal silhouette.
@@ -11,7 +19,7 @@ export function fitTopHalfHeight(baseHalfHeight, topRadius, aspect, polar, layou
 }
 
 export function isConnectedDataSegment(a, b, splitYears = false) {
-  return !a.missing && !b.missing && b.decimalYear - a.decimalYear <= 1 / 12 + 1e-6
+  return !a.missing && !b.missing && areAdjacentMonths(a.decimalYear, b.decimalYear)
     && (!splitYears || a.stripYear === b.stripYear);
 }
 
@@ -44,7 +52,7 @@ export function monthlyGraphSamples(dates, samplesPerMonth) {
   const strips = yearlySegments(dates).map(({ start, end }) => {
     const year = calendarYear(dates[start]);
     const closesYear = end + 1 < dates.length && Math.abs(dates[end + 1] - year - 1) < 1e-7
-      && dates[end + 1] - dates[end] <= 1 / 12 + 1e-6;
+      && areAdjacentMonths(dates[end], dates[end + 1]);
     return { start, lastOwned: end, end: end + Number(closesYear), year };
   });
   const samples = [], observationIndices = [];
@@ -73,7 +81,7 @@ export function yearlySegments(dates) {
   let start = 0;
   for (let index = 1; index <= dates.length; index++) {
     if (index === dates.length || calendarYear(dates[index]) !== calendarYear(dates[index - 1])
-        || dates[index] - dates[index - 1] > 1 / 12 + 1e-6) {
+        || !areAdjacentMonths(dates[index - 1], dates[index])) {
       segments.push({ start, end: index - 1 });
       start = index;
     }

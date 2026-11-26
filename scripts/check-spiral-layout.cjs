@@ -227,7 +227,6 @@ const hooks = `
       await page.screenshot({ path: join(output, name + '-settings-scrollbar.png') });
       await page.evaluate(() => {
         document.querySelectorAll('#settingsPanel details').forEach(details => { details.open = false; });
-        document.getElementById('animationSettings').open = true;
         document.querySelector('.settings-body').scrollTop = 0;
       });
       await page.screenshot({ path: join(output, name + '-settings-top.png') });

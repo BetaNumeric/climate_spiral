@@ -6,7 +6,7 @@ import { parseSeaIceVolumeData } from '../sea-ice-volume-data.mjs';
 import { readFile } from 'node:fs/promises';
 
 test('temperature formatting preserves signs, precision, and Celsius units', () => {
-    for (const key of ['temperature', 'ocean', 'land', 'local']) {
+    for (const key of ['temperature', 'era5', 'ocean', 'land', 'local']) {
         const display = getDatasetDisplay(key, localTemperatureRange([]));
         assert.equal(formatDatasetValue(1.24, display), '+1.24 \u00b0C');
         assert.equal(formatDatasetValue(-0.34, display), '-0.34 \u00b0C');

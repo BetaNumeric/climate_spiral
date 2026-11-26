@@ -143,10 +143,9 @@ async function checkSeeking(page) {
     assert.equal((await page.evaluate(() => window.exportTest.preview())).ordinal % 12, 0);
     await page.evaluate(() => window.exportTest.pause());
     await page.click('#settingsBtn');
-    for (const id of ['viewSettings', 'dataSettings', 'exportSettings']) {
+    for (const id of ['viewSettings', 'advancedSettings', 'dataSettings', 'exportSettings']) {
       assert.equal(await page.locator('#' + id).getAttribute('open'), null, id + ' should start collapsed');
     }
-    assert.equal(await page.locator('#animationSettings').getAttribute('open'), '');
     await page.click('#exportSettings > summary');
     assert.equal(await page.locator('#videoAdvanced').getAttribute('open'), null);
     await page.click('#videoAdvanced > summary');
@@ -312,8 +311,8 @@ async function checkSeeking(page) {
     writeFileSync(join(output, 'portrait-video-frame.png'), Buffer.from(portraitFrame.image.split(',')[1], 'base64'));
     console.log('Portrait current-view export and cancellation restore the original state.');
 
-    await page.locator('#viewSettings > summary').scrollIntoViewIfNeeded();
     await page.click('#viewSettings > summary');
+    await page.click('#advancedSettings > summary');
     await page.uncheck('#orthoToggle');
     await page.selectOption('#videoCamera', 'spiral-top');
     await page.click('#videoAddView');

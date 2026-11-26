@@ -446,7 +446,7 @@ a:hover { text-decoration: underline; }
 #cameraViewSelect { width: 140px; max-width: 55%; }
 #colorMode { width: 190px; max-width: 65%; }
 #tubeSides, #curveSegments { width: 90px; max-width: 55%; }
-#singleColorRow[hidden] { display: none; }
+.setting-row[hidden] { display: none; }
 #singleColor { width: 42px; height: 30px; padding: 3px; border: 1px solid #555; border-radius: 4px; background: #222; cursor: pointer; }
 #settingsSourceLink { justify-self: start; color: #aaa; font-size: 0.75rem; }
 #localTemperatureControls { display: grid; gap: 8px; min-width: 0; }
@@ -497,7 +497,8 @@ a:hover { text-decoration: underline; }
 #localTemperatureControls #localStationRadius { width: auto; }
 .layout-modes { display: flex; border: 1px solid #555; border-radius: 6px; overflow: hidden; }
 .layout-modes label { position: relative; cursor: pointer; }
-.local-display label { flex: 1; text-align: center; }
+.local-display label, #era5Cadence label { flex: 1; text-align: center; }
+#era5Cadence[hidden] { display: none; }
 .layout-modes input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .layout-modes span { display: block; padding: 7px 10px; font-size: 0.8rem; color: #aaa; }
 .layout-modes input:checked + span { color: #fff; background: #454545; }
@@ -530,6 +531,8 @@ a:hover { text-decoration: underline; }
 .settings-section[open] > summary::after { transform: translateY(-2px) rotate(45deg); }
 .settings-section > summary:hover { color: #fff; }
 .settings-section-content { padding: 4px 0 16px; }
+.settings-group h3 { margin: 0 0 12px; color: #aaa; font-size: 0.8rem; font-weight: 600; }
+.settings-group + .settings-group { margin-top: 16px; }
 .section-status { margin-left: auto; color: #8b9be1; font-size: 0.75rem; font-weight: 400; }
 .section-status:empty { display: none; }
 #settingsPanel :is(button, select, input, summary, a):focus-visible {
@@ -643,8 +646,8 @@ input:checked + .slider-switch:before {
     font-size: 16px;
 }
 #videoAdvanced { margin-bottom: 15px; }
-#videoAdvanced > summary { font-size: 0.8rem; font-weight: 400; }
-#videoAdvanced > .settings-section-content { padding-bottom: 0; }
+.settings-section .settings-section > summary { font-size: 0.8rem; font-weight: 400; }
+.settings-section .settings-section > .settings-section-content { padding-bottom: 0; }
 .video-dimensions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 15px; }
 .video-dimensions label { display: grid; gap: 6px; font-size: 0.8rem; color: #ddd; min-width: 0; }
 .video-dimensions .video-number { width: 100%; min-width: 0; }

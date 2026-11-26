@@ -1,19 +1,35 @@
-import { monthlyGraphSamples, unrollPolar, isConnectedDataSegment } from './spiral-layout.mjs';
+import { monthlyGraphSamples, unrollPolar, isConnectedDataSegment, calendarMonth } from './spiral-layout.mjs';
 import { getMonthlySegments } from './sea-ice-data.mjs';
 
 export function createSpiralGeometry(THREE) {
-    function getNextMonthlyDecimalYear(decimalYear) {
-        const absoluteMonth = Math.round(decimalYear * 12);
-        return (absoluteMonth + 1) / 12;
+    function tubeSegments(numPoints, metadata, flat) {
+        return Array.from({ length: numPoints - 1 }, (_, i) => !metadata
+            || isConnectedDataSegment(metadata[i], metadata[i + 1], flat));
     }
 
-    function createDataTubeGeometry(points, colors, radius, radialSegments, metadata = null, flat = false) {
+    function tubeCapRings(segments, metadata) {
+        const rings = new Set([0, segments.length]);
+        segments.forEach((visible, i) => {
+            if (visible) return;
+            if (!metadata[i].missing) rings.add(i);
+            if (!metadata[i + 1].missing) rings.add(i + 1);
+        });
+        return rings;
+    }
+
+    function createDataTubeGeometry(points, colors, radius, radialSegments, metadata = null, flat = false, capRings) {
         const numPoints = points.length;
         const numSegments = numPoints - 1;
-        const visibleSegments = Array.from({ length: numSegments }, (_, i) => !metadata
-            || isConnectedDataSegment(metadata[i], metadata[i + 1], flat));
+        const visibleSegments = tubeSegments(numPoints, metadata, flat);
+        capRings ??= radius > 0 ? [...tubeCapRings(visibleSegments, metadata)] : [];
 
-        const vertexCount = (numPoints * radialSegments) + 2;
+        const startCenterIdx = numPoints * radialSegments;
+        const endCenterIdx = startCenterIdx + 1;
+        const capStart = endCenterIdx + 1;
+        const vertexCount = capStart + capRings.length * radialSegments;
+        // Caps duplicate only their rim vertices, so their flat normals cannot affect the tube wall.
+        const capBases = new Map(capRings.map((ring, i) => [ring, capStart + i * radialSegments]));
+        const capBase = ring => capBases.get(ring) ?? ring * radialSegments;
 
         const geometry = new THREE.BufferGeometry();
         const positionArray = new Float32Array(vertexCount * 3);
@@ -75,7 +91,6 @@ export function createSpiralGeometry(THREE) {
             }
         }
 
-        const startCenterIdx = vertexCount - 2;
         positionArray[startCenterIdx*3]     = points[0].x;
         positionArray[startCenterIdx*3 + 1] = points[0].y;
         positionArray[startCenterIdx*3 + 2] = points[0].z;
@@ -83,7 +98,6 @@ export function createSpiralGeometry(THREE) {
         colorArray[startCenterIdx*3 + 1] = colors[0].g;
         colorArray[startCenterIdx*3 + 2] = colors[0].b;
 
-        const endCenterIdx = vertexCount - 1;
         positionArray[endCenterIdx*3]     = points[numPoints-1].x;
         positionArray[endCenterIdx*3 + 1] = points[numPoints-1].y;
         positionArray[endCenterIdx*3 + 2] = points[numPoints-1].z;
@@ -92,8 +106,8 @@ export function createSpiralGeometry(THREE) {
         colorArray[endCenterIdx*3 + 2] = colors[numPoints-1].b;
 
         for (let j = 0; j < radialSegments; j++) {
-            const i = j;
-            const nextI = (j + 1) % radialSegments;
+            const i = capBase(0) + j;
+            const nextI = capBase(0) + (j + 1) % radialSegments;
             indexArray.push(startCenterIdx, nextI, i);
         }
 
@@ -112,9 +126,10 @@ export function createSpiralGeometry(THREE) {
                     indexArray.push(b, c, d);
                 } else {
                     // Cap real gap endpoints; keep degenerate slots so timeline indices stay stable.
-                    if (!metadata[i].missing) indexArray.push(i * radialSegments, a, b);
+                    const end = capBase(i), start = capBase(i + 1);
+                    if (!metadata[i].missing) indexArray.push(end, end + j, end + nextJ);
                     else indexArray.push(a, a, a);
-                    if (!metadata[i + 1].missing) indexArray.push((i + 1) * radialSegments, c, d);
+                    if (!metadata[i + 1].missing) indexArray.push(start, start + nextJ, start + j);
                     else indexArray.push(d, d, d);
                 }
             }
@@ -122,7 +137,7 @@ export function createSpiralGeometry(THREE) {
 
         // End Cap Indices (Triangle Fan)
         // Center -> i -> nextI produces Forward Normal (Out of tube end)
-        const lastRingStart = (numPoints - 1) * radialSegments;
+        const lastRingStart = capBase(numPoints - 1);
         for (let j = 0; j < radialSegments; j++) {
             const i = lastRingStart + j;
             const nextI = lastRingStart + ((j + 1) % radialSegments);
@@ -146,6 +161,18 @@ export function createSpiralGeometry(THREE) {
                 if (ring < numPoints) indexArray[i] = ringSources[ring] * radialSegments + vertex % radialSegments;
             }
         }
+        for (const [ring, base] of capBases) {
+            const from = ring * radialSegments * 3;
+            const to = from + radialSegments * 3;
+            positionArray.copyWithin(base * 3, from, to);
+            colorArray.copyWithin(base * 3, from, to);
+        }
+        geometry.tubeCapRings = capRings;
+        if (capRings.length) {
+            const capMask = new Uint8Array(vertexCount);
+            capMask.fill(1, startCenterIdx);
+            geometry.setAttribute('capMask', new THREE.BufferAttribute(capMask, 1));
+        }
         geometry.setIndex(indexArray);
         geometry.computeVertexNormals();
         // Keep the unused copies ready to separate smoothly during the layout morph.
@@ -159,10 +186,12 @@ export function createSpiralGeometry(THREE) {
         return geometry;
     }
 
-    function createMonthlyGraph(metadata, samplesPerMonth, smooth, { layout, originYear, heightPerYear, radiusAtValue }) {
-        const plan = monthlyGraphSamples(metadata.map(point => point.decimalYear), samplesPerMonth);
+    function createMonthlyGraph(metadata, samplesPerMonth, smooth, { layout, originYear, heightPerYear, radiusAtValue,
+        graphPhaseOffset }) {
+        // A month-end chart opens at the December tick instead of the January tick.
+        const plan = monthlyGraphSamples(metadata.map(point => point.decimalYear + graphPhaseOffset), samplesPerMonth);
         const graphPoint = ({ decimalYear, anomaly }, year) => new THREE.Vector3(
-                layout.width * (decimalYear - year - 0.5),
+                layout.width * (decimalYear + graphPhaseOffset - year - 0.5),
                 (decimalYear - originYear) * heightPerYear,
                 layout.center - radiusAtValue(anomaly)
             );
@@ -177,7 +206,7 @@ export function createSpiralGeometry(THREE) {
                 : graphPoint(metadata[a], sample.year);
             if (!sample.missing) {
                 point.x = layout.width * (sample.phase - 0.5);
-                point.y = (sample.year + sample.phase - originYear) * heightPerYear;
+                point.y = (sample.year + sample.phase - graphPhaseOffset - originYear) * heightPerYear;
             }
             points.push(point);
             resultMetadata.push({ decimalYear: sample.year + sample.phase, stripYear: sample.year, missing: sample.missing });
@@ -211,9 +240,11 @@ export function createSpiralGeometry(THREE) {
         const target = graphGeometry.attributes.position.array.slice();
         const groups = [];
         const ringSize = geometry.parameters ? geometry.parameters.radialSegments + 1 : radialSegments;
+        const centerStart = geometry.tubeCapRings ? source.length / 3 - geometry.tubeCapRings.length * ringSize - 2 : Infinity;
         const point = {};
         for (let vertex = 0; vertex < source.length / 3;) {
-            const count = vertex + ringSize <= source.length / 3 ? ringSize : 1;
+            const atCapCenter = vertex >= centerStart && vertex < centerStart + 2;
+            const count = !atCapCenter && vertex + ringSize <= source.length / 3 ? ringSize : 1;
             const unique = geometry.parameters ? count - 1 : count;
             const from = [0, 0, 0], to = [0, 0, 0];
             for (let j = 0; j < unique; j++) {
@@ -299,7 +330,7 @@ export function createSpiralGeometry(THREE) {
     }
 
     function createSpiralBuffers(rawPoints, rawColors, rawMetaData, { smooth, preserveMonthlyGaps, pointAt,
-        layout, originYear, heightPerYear, radiusAtValue, tubeRadius, radialSegments, samplesPerMonth = 6 }) {
+        layout, originYear, heightPerYear, radiusAtValue, tubeRadius, radialSegments, samplesPerMonth = 6, graphPhaseOffset = 0 }) {
         if (!Number.isInteger(samplesPerMonth) || samplesPerMonth < 1 || samplesPerMonth > 24) {
             throw new RangeError('Curve segments must be an integer from 1 to 24.');
         }
@@ -310,12 +341,12 @@ export function createSpiralGeometry(THREE) {
 
         if (smooth) {
             const segments = preserveMonthlyGaps
-                ? getMonthlySegments(rawMetaData.map(point => point.decimalYear))
+                ? getMonthlySegments(rawMetaData.map(point => calendarMonth(point.decimalYear) / 12))
                 : [{ start: 0, end: rawPoints.length - 1 }];
             const curves = segments.map(segment => {
                 const lastMeta = rawMetaData[segment.end];
                 // Rendering-only persistence boundary; never sample the ghost month.
-                const ghostPoint = pointAt(getNextMonthlyDecimalYear(lastMeta.decimalYear), lastMeta.anomaly);
+                const ghostPoint = pointAt(lastMeta.decimalYear + 1 / 12, lastMeta.anomaly);
                 const curve = new THREE.CatmullRomCurve3([...rawPoints.slice(segment.start, segment.end + 1), ghostPoint]);
                 curve.curveType = 'centripetal';
                 return { ...segment, curve };
@@ -364,19 +395,27 @@ export function createSpiralGeometry(THREE) {
             finalMetaData = rawMetaData;
         }
 
-        const graphData = createMonthlyGraph(rawMetaData, pointsPerObservation, smooth, { layout, originYear, heightPerYear, radiusAtValue });
+        const graphData = createMonthlyGraph(rawMetaData, pointsPerObservation, smooth,
+            { layout, originYear, heightPerYear, radiusAtValue, graphPhaseOffset });
         finalPoints = graphData.samples.map(sample => finalPoints[sample.sourceIndex]);
         finalColors = graphData.samples.map(sample => finalColors[sample.sourceIndex]);
         finalMetaData = graphData.samples.map(sample => finalMetaData[sample.sourceIndex]);
+        const spiralMetadata = preserveMonthlyGaps ? finalMetaData : null;
+        const count = finalPoints.length;
+        // Use the same vertex layout in both shapes, even where only the unwrapped shape needs caps.
+        const capRings = tubeRadius > 0 ? [...new Set([
+            ...tubeCapRings(tubeSegments(count, spiralMetadata, false), spiralMetadata),
+            ...tubeCapRings(tubeSegments(count, graphData.metadata, true), graphData.metadata)
+        ])] : [];
         const graphGeometry = createDataTubeGeometry(graphData.points, finalColors,
-            tubeRadius, radialSegments, graphData.metadata, true);
+            tubeRadius, radialSegments, graphData.metadata, true, capRings);
 
         const geometry = createDataTubeGeometry(finalPoints, finalColors, tubeRadius, radialSegments,
-            preserveMonthlyGaps ? finalMetaData : null);
+            spiralMetadata, false, capRings);
         prepareLayoutMorph(geometry, graphGeometry, vertex => {
-            const point = vertex >= finalPoints.length * radialSegments
-                ? (vertex === finalPoints.length * radialSegments ? 0 : finalPoints.length - 1)
-                : Math.floor(vertex / radialSegments);
+            const capOffset = vertex - count * radialSegments;
+            const point = capOffset < 0 ? Math.floor(vertex / radialSegments)
+                : capOffset === 0 ? 0 : capOffset === 1 ? count - 1 : capRings[Math.floor((capOffset - 2) / radialSegments)];
             return graphData.samples[point].phase;
         }, { layout, radialSegments });
         graphGeometry.dispose();

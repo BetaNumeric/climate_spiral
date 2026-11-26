@@ -1,8 +1,9 @@
 const CACHE_PREFIX = "climate-spiral-";
-const CACHE_NAME = `${CACHE_PREFIX}v85`;
+const CACHE_NAME = `${CACHE_PREFIX}v93`;
 const REMOTE_CACHE_ORIGINS = new Set(["https://cdn.jsdelivr.net"]);
 const DATA_ASSETS = [
   "./data/GLB.Ts+dSST.txt",
+  "./data/era5-temperature.json",
   "./data/co2_mm_mlo.txt",
   "./data/ch4_mm_gl.txt",
   "./data/global-sea-level.json",
@@ -23,6 +24,7 @@ const CORE_ASSETS = [
   "./datasets.mjs",
   "./dataset-loader.mjs",
   "./gistemp-data.mjs",
+  "./era5-data.mjs",
   "./camera-controller.mjs",
   "./keyboard-shortcuts.mjs",
   "./timeline-controls.mjs",
@@ -64,7 +66,7 @@ const CORE_ASSETS = [
 ];
 
 const toAbsoluteUrl = (path) => new URL(path, self.location).toString();
-const DATA_ASSET_URLS = new Set(DATA_ASSETS.map(toAbsoluteUrl));
+const DATA_ASSET_URLS = new Set([...DATA_ASSETS, './data/era5-daily.json'].map(toAbsoluteUrl));
 const STATION_ASSET_PATH = new URL('./data/weather-stations/', self.location).pathname;
 const COUNTRY_ASSET_PATH = new URL('./data/country-temperature/', self.location).pathname;
 

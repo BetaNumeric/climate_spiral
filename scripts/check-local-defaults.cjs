@@ -39,6 +39,7 @@ window.defaultsTest = {
       ] } }));
       await page.goto('http://127.0.0.1:8000/index.html'); await page.waitForFunction(() => defaultsTest?.ready());
       await page.click('#settingsBtn'); await page.click('#viewSettings > summary');
+      await page.click('#advancedSettings > summary');
       assert.equal(await page.locator('#colorMode').inputValue(), 'value');
       await page.uncheck('#smoothSpiralToggle'); await page.selectOption('#colorMode', 'year');
       await page.selectOption('#datasetSelect', 'local');

@@ -1,5 +1,6 @@
 import { getTemperatureDataUrl, parseTemperatureData } from './temperature-data.mjs';
 import { parseGISSData } from './gistemp-data.mjs';
+import { ERA5_SOURCE_URL, ERA5_BASELINE, parseEra5Data, parseEra5DailyData } from './era5-data.mjs';
 import { parseCO2MonthlyData } from './co2-data.mjs';
 import { SEA_ICE_VOLUME_SCALE } from './dataset-display.mjs';
 import { LOCAL_TEMPERATURE_SOURCE, parseLocalTemperatureData } from './local-temperature-data.mjs';
@@ -10,6 +11,15 @@ import { METHANE_DATA_URL, parseMethaneData } from './methane-data.mjs';
 import { fetchSeaIceData, parseSeaIceData } from './sea-ice-data.mjs';
 import { SEA_ICE_VOLUME_DATA_URL, parseSeaIceVolumeData } from './sea-ice-volume-data.mjs';
 import { OCEAN_PH_SOURCE_URL, parseOceanPhData } from './ocean-ph-data.mjs';
+
+const era5 = {
+    id: 'era5', title: 'Global Air Temperature', metricLabel: 'Air Temperature Anomaly',
+    localPath: 'data/era5-temperature.json', snapshotOnly: true,
+    sourceLabel: 'Copernicus Climate Pulse / ECMWF', sourceHref: ERA5_SOURCE_URL,
+    supportsInterpolation: false, preserveMonthlyGaps: true, fileExtension: '.json',
+    parse: parseEra5Data,
+    description: `Global ERA5 air temperature anomalies since 1940, relative to ${ERA5_BASELINE}. The provisional tip averages reported days only. Contains modified Copernicus Climate Change Service information.`
+};
 
 export const DATASET_CONFIG = {
     local: {
@@ -36,6 +46,12 @@ export const DATASET_CONFIG = {
         supportsInterpolation: true,
         parse: parseGISSData,
         description: "Global surface temperature anomalies combining land air and ocean surface temperatures, relative to 1951-1980."
+    },
+    era5,
+    era5daily: {
+        ...era5, id: 'era5daily', variantOf: 'era5', cadence: 'daily',
+        title: 'Global Air Temperature (Daily)', localPath: 'data/era5-daily.json', parse: parseEra5DailyData,
+        description: `Daily global ERA5 air temperature anomalies, relative to ${ERA5_BASELINE}. Recent values may be revised. Contains modified Copernicus Climate Change Service information.`
     },
     ocean: {
         id: "ocean",

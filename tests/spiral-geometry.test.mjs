@@ -44,7 +44,7 @@ test('tube side counts change cross-section detail without changing observations
   for (const sides of [4, 6, 8, 12, 16, 24]) {
     const { geometry, data, totalIndices, timelineStops, layout } = build(dates, { smooth: true, radialSegments: sides });
     assertFinite(geometry);
-    assert.equal(geometry.attributes.position.count, data.length * sides + 2);
+    assert.equal(geometry.attributes.position.count, (data.length + geometry.tubeCapRings.length) * sides + 2);
     assert.equal(geometry.index.count, totalIndices + sides * 6);
     assert.deepEqual(timelineStops.map(index => index / totalIndices), baseline.timelineStops.map(index => index / baseline.totalIndices));
     assert.deepEqual(data.map(point => [point.decimalYear, point.anomaly, point.displayValue]),
@@ -122,7 +122,7 @@ test('duplicate January rings match an uninterrupted tube, including normals and
   const reference = geometryTools.createDataTubeGeometry(points, colors, 0.12, radialSegments);
   const duplicated = geometryTools.createDataTubeGeometry(sources.map(i => points[i]), sources.map(i => colors[i]), 0.12, radialSegments);
   for (const name of ['position', 'normal', 'color']) {
-    for (let vertex = 0; vertex < duplicated.attributes[name].count; vertex++) {
+    for (let vertex = 0; vertex < sources.length * radialSegments + 2; vertex++) {
       const source = vertex < sources.length * radialSegments
         ? sources[Math.floor(vertex / radialSegments)] * radialSegments + vertex % radialSegments
         : points.length * radialSegments + vertex - sources.length * radialSegments;
@@ -155,10 +155,10 @@ test('coincident rings stay separate at graph year boundaries and real gaps', ()
 test('tube ends retain flat cap fans and stable timeline index slots', () => {
   const result = build([2000, 2000 + 1 / 12, 2000 + 2 / 12]);
   const { geometry, data, totalIndices } = result;
-  assert.equal(geometry.attributes.position.count, data.length * radialSegments + 2);
   assert.equal(geometry.index.count, totalIndices + radialSegments * 6);
-  const firstCenter = geometry.attributes.position.count - 2;
+    const firstCenter = data.length * radialSegments;
   const lastCenter = firstCenter + 1;
+    assert.equal(geometry.attributes.position.count, firstCenter + 2 + 2 * radialSegments);
   for (let side = 0; side < radialSegments; side++) {
     assert.equal(geometry.index.array[side * 3], firstCenter);
     assert.equal(geometry.index.array[geometry.index.count - radialSegments * 3 + side * 3], lastCenter);
@@ -167,6 +167,28 @@ test('tube ends retain flat cap fans and stable timeline index slots', () => {
   const last = new THREE.Vector3().fromBufferAttribute(geometry.attributes.position, lastCenter);
   assert.ok(first.distanceTo(result.points[0]) < 1e-6);
   assert.ok(last.distanceTo(result.points.at(-1)) < 1e-6);
+});
+
+test('year-strip caps use flat normals separate from the walls even on very short segments', () => {
+  const points = [0, 0.01, 1, 1.01].map(x => new THREE.Vector3(x, 0, 0));
+  const colors = points.map(() => new THREE.Color('white'));
+  const metadata = points.map((_, i) => ({ decimalYear: 2000 + i / 12, stripYear: i < 2 ? 2000 : 2001 }));
+  const geometry = geometryTools.createDataTubeGeometry(points, colors, 0.3, radialSegments, metadata, true);
+  const { position, normal, capMask } = geometry.attributes;
+  const capStart = points.length * radialSegments + 2;
+  for (const [i, ring] of geometry.tubeCapRings.entries()) {
+    for (let j = 0; j < radialSegments; j++) {
+      const wall = ring * radialSegments + j;
+      const cap = capStart + i * radialSegments + j;
+      assert.equal(capMask.getX(wall), 0);
+      assert.equal(capMask.getX(cap), 1);
+      assert.deepEqual(position.array.slice(cap * 3, cap * 3 + 3), position.array.slice(wall * 3, wall * 3 + 3));
+      assert.equal(normal.getX(wall), 0);
+      assert.equal(normal.getX(cap), ring % 2 === 0 ? -1 : 1);
+    }
+  }
+  assert.equal(geometry.tubeCapRings.length, points.length);
+  geometry.dispose();
 });
 
 test('smooth and straight tubes preserve observations and open only the unwrapped January boundary', () => {
@@ -254,6 +276,13 @@ test('morphing stays finite and restores the original position and normal buffer
       for (const bend of [0.001, 0.25, 0.5, 0.75, 1, 0.5, 0]) {
         geometryTools.morphGeometry(geometry, bend, { layout, frame: unrollFrame(bend, layout), height: 2 * heightPerYear });
         assertFinite(geometry);
+        const positions = geometry.attributes.position.array;
+        const stride = radialSegments * 3;
+        const capStart = positions.length - geometry.tubeCapRings.length * stride;
+        for (const [i, ring] of geometry.tubeCapRings.entries()) {
+          const cap = capStart + i * stride;
+          assert.deepEqual(positions.slice(cap, cap + stride), positions.slice(ring * stride, (ring + 1) * stride));
+        }
         assert.deepEqual(geometry.drawRange, range);
         assert.ok(Number.isFinite(geometry.boundingSphere.radius) && geometry.boundingSphere.radius > 0);
         if (bend === 0 || bend === 1) {

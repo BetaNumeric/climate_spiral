@@ -46,14 +46,15 @@ test('service worker caches the retained datasets and clears the previous app ca
         await completion;
     };
     await dispatch('install');
-    assert.equal(requests.filter(url => url.startsWith(origin + 'data/')).length, 11);
+    assert.equal(requests.filter(url => url.startsWith(origin + 'data/')).length, 12);
     assert(requests.includes(origin + 'data/country-temperature/catalog.json'));
     assert(!requests.some(url => /data\/country-temperature\/[A-Z]{2}\.json$/.test(url)), 'Country records are cached on demand');
     assert(requests.includes(origin + 'data/piomas-monthly.txt'));
     assert(requests.includes(origin + 'data/ocean-ph.json'));
+    assert(requests.includes(origin + 'data/era5-temperature.json'));
     assert(requests.includes(origin + 'data/sea-ice-north.json'));
     assert(requests.includes(origin + 'data/sea-ice-south.json'));
-    for (const module of ['datasets.mjs', 'dataset-loader.mjs', 'gistemp-data.mjs', 'svg-export.mjs']) {
+    for (const module of ['datasets.mjs', 'dataset-loader.mjs', 'gistemp-data.mjs', 'era5-data.mjs', 'svg-export.mjs']) {
         assert(requests.includes(origin + module));
     }
     assert(requests.every(url => !/oras5|giomas|enso|Rnino34|\/archive\//i.test(url)));

@@ -125,6 +125,9 @@ function weather(url) {
         await page.click('#settingsBtn');
         await page.selectOption('#datasetSelect', 'local');
       };
+      const openDataSource = async () => {
+        if (await page.locator('#dataSettings').getAttribute('open') === null) await page.click('#dataSettings > summary');
+      };
       const saved = () => page.waitForFunction(() => document.getElementById('localStatus').textContent === 'Saved on this device.');
       const chooseBerlin = async () => {
         await page.fill('#localSearch', 'Berlin');
@@ -184,7 +187,7 @@ function weather(url) {
       assert.equal(requests.length, loadedRequests, 'Reload uses IndexedDB without fetching weather again');
       await page.evaluate(() => localTest.frame());
       assert.equal((await page.evaluate(() => localTest.state())).months, local.months);
-      await page.locator('#dataSettings summary').click();
+      await openDataSource();
       failWeather = true;
       await page.click('#fetchBtn');
       await page.waitForFunction(() => document.getElementById('localStatus').textContent.startsWith('API limit reached'));
@@ -256,7 +259,7 @@ function weather(url) {
       assert.equal(await page.locator('#localSource').inputValue(), 'station');
       assert.equal((await page.evaluate(() => localTest.state())).stationId, alternatives[1]);
       assert.equal(stationRequests.length, stationRequestCount, 'Saved station choice and data are restored without refetching');
-      await page.locator('#dataSettings summary').click();
+      await openDataSource();
       await page.route('**/data/weather-stations/*/*.json', route => route.fulfill({ json: { invalid: true } }));
       await page.click('#fetchBtn');
       await page.waitForFunction(() => document.getElementById('localStatus').textContent.includes('being updated'));
@@ -327,7 +330,7 @@ function weather(url) {
       assert.equal(await page.locator('#localSource').isVisible(), false);
       assert.equal((await page.evaluate(() => localTest.state())).countryCode, 'FR');
       assert.equal(countryRequests.length, countryRequestCount, 'Country record and selection reload without a new download');
-      await page.locator('#dataSettings summary').click();
+      await openDataSource();
       await page.route('**/data/country-temperature/FR.json', route => route.fulfill({ json: { invalid: true } }));
       await page.click('#fetchBtn');
       await page.waitForFunction(() => document.getElementById('localStatus').textContent.includes('being updated'));

@@ -129,6 +129,7 @@ async function cameraView(page, polar, azimuth = 0) {
       else await page.locator('.layout-modes label').first().click();
       assert.equal(await settings.isVisible(), true, 'Taps within Settings must not close it');
       await page.locator('#viewSettings > summary').click();
+      await page.locator('#advancedSettings > summary').click();
       for (const [view, polar, azimuth] of [['front', Math.PI / 2, 0], ['right', Math.PI / 2, Math.PI / 2],
         ['back', Math.PI / 2, Math.PI], ['left', Math.PI / 2, -Math.PI / 2], ['top', 0, 0]]) {
         await page.locator('#cameraViewSelect').selectOption(view);

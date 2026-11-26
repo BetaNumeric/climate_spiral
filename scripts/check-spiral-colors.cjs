@@ -80,6 +80,7 @@ window.colorTest = {
       await page.goto('http://127.0.0.1:8000/index.html'); await page.waitForFunction(() => window.colorTest?.ready());
       await page.evaluate(() => colorTest.prepare());
       await page.click('#settingsBtn'); await page.click('#viewSettings > summary');
+      await page.click('#advancedSettings > summary');
       assert.equal(await page.locator('#colorMode').inputValue(), 'value');
       assert.equal(await page.locator('#singleColorRow').isVisible(), false);
       const original = await page.evaluate(() => colorTest.state());

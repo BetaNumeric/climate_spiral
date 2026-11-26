@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { DATASET_CONFIG, getDatasetByKey, getDatasetPresentation, hasUsableData, parseDatasetData } from '../datasets.mjs';
 import { parseGISSData } from '../gistemp-data.mjs';
+import { parseEra5Data, parseEra5DailyData } from '../era5-data.mjs';
 import { parseCO2MonthlyData } from '../co2-data.mjs';
 import { parseTemperatureData, getTemperatureDataUrl } from '../temperature-data.mjs';
 import { parseSeaIceData } from '../sea-ice-data.mjs';
@@ -17,13 +18,13 @@ import { parseOceanPhData } from '../ocean-ph-data.mjs';
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
 test('dataset order and capabilities stay consistent with the selector', () => {
-    assert.deepEqual(Object.keys(DATASET_CONFIG), ['local', 'temperature', 'ocean', 'land', 'arctic',
+    assert.deepEqual(Object.keys(DATASET_CONFIG), ['local', 'temperature', 'era5', 'era5daily', 'ocean', 'land', 'arctic',
         'antarctic', 'arcticvolume', 'sealevel', 'oceanph', 'co2', 'methane']);
     for (const [key, dataset] of Object.entries(DATASET_CONFIG)) {
         assert.equal(dataset.id, key);
         assert.equal(dataset.supportsInterpolation, key === 'temperature');
         assert.equal(Boolean(dataset.preserveMonthlyGaps),
-            ['local', 'arctic', 'antarctic', 'arcticvolume', 'sealevel', 'oceanph', 'methane'].includes(key));
+            ['local', 'era5', 'era5daily', 'arctic', 'antarctic', 'arcticvolume', 'sealevel', 'oceanph', 'methane'].includes(key));
         assert.equal(typeof dataset.parse, 'function');
         if (key !== 'local') assert.ok(dataset.localPath.startsWith('data/'));
     }
@@ -40,6 +41,8 @@ test('NOAA remote URLs are computed when requested, not at module import', () =>
 
 const parsers = {
     temperature: parseGISSData,
+    era5: parseEra5Data,
+    era5daily: parseEra5DailyData,
     ocean: text => parseTemperatureData(text, 'ocean'),
     land: text => parseTemperatureData(text, 'land'),
     arctic: text => parseSeaIceData(text, 'north'),

@@ -56,6 +56,14 @@ test('video layout reserves non-overlapping legend space for each orientation', 
   }
 });
 
+test('daily playback advances by whole days and finishes at the last observation', () => {
+  const plan = getVideoFramePlan(31739, 60, [], 'daily');
+  assert.equal(plan.drawSteps, Math.ceil(31738 / 60));
+  assert.equal(getVideoFrameTiming(plan.startHoldFrames, plan).observationIndex, 60);
+  assert.equal(getVideoFrameTiming(plan.totalFrames - 1, plan).observationIndex, 31738);
+  assert.throws(() => getVideoFramePlan(31739, 121, [], 'daily'), /120 days/);
+});
+
 test('fixed orbit framing contains the scene at every angle without zooming or dollying', () => {
   for (const aspect of [16 / 9, 1, 9 / 16]) {
     for (const fov of [null, 45]) {

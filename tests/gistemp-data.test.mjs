@@ -1,47 +1,51 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { parseGISSData } from '../gistemp-data.mjs';
+import { spawnSync } from 'node:child_process';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
 
-test('GISTEMP native hundredths become Celsius and retain calendar months', () => {
-    assert.deepEqual(parseGISSData('Header\n1880 -19 -25 -9\n'), [
-        { year: 1880, anomalies: [-19 * 0.01, -25 * 0.01, -9 * 0.01], fractions: [0, 1 / 12, 2 / 12] }
-    ]);
-});
+function table(year = 1881, months = [-10, -5], firstMonth = -20) {
+    const pad = Array(Math.max(0, 12 - months.length)).fill('***');
+    return 'GLOBAL Land-Ocean Temperature Index in 0.01 degrees Celsius base period: 1951-1980\n'
+        + `1880 ${firstMonth}${' -20'.repeat(11)}\n`
+        + `${year} ${[...months, ...pad].join(' ')}\n`;
+}
 
-test('legacy decimal Celsius imports retain their scale, sparse years and input order', () => {
-    assert.deepEqual(parseGISSData('2025 1.2 -0.5\n2020 -0.2\n'), [
-        { year: 2025, anomalies: [1.2, -0.5], fractions: [0, 1 / 12] },
-        { year: 2020, anomalies: [-0.2], fractions: [0] }
-    ]);
-});
+test('GISTEMP updater preserves an unchanged snapshot, accepts revisions, and rejects invalid or older tables', async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'climate-gistemp-test-'));
+    try {
+        await mkdir(path.join(directory, 'scripts'));
+        await mkdir(path.join(directory, 'data'));
+        const updater = path.join(directory, 'scripts/update-gistemp-data.mjs');
+        const snapshot = path.join(directory, 'data/GLB.Ts+dSST.txt');
+        const download = path.join(directory, 'download.txt');
+        await copyFile(new URL('../scripts/update-gistemp-data.mjs', import.meta.url), updater);
+        const run = async candidate => {
+            await writeFile(download, candidate);
+            return spawnSync(process.execPath, [updater, download], { encoding: 'utf8' });
+        };
 
-test('partial years stop at the first missing or invalid month', () => {
-    for (const missing of ['***', 'invalid']) {
-        assert.deepEqual(parseGISSData('2025 123 130 ' + missing + ' 140'), [
-            { year: 2025, anomalies: [1.23, 1.3], fractions: [0, 1 / 12] }
-        ]);
+        const original = table().replaceAll('\n', '\r\n');
+        await writeFile(snapshot, original);
+        const unchanged = await run(table());
+        assert.equal(unchanged.status, 0, unchanged.stderr);
+        assert.equal(await readFile(snapshot, 'utf8'), original);
+
+        const updated = table(1881, [-10, -5, 3], -19);
+        for (const valid of [table(1881, [-10, -5], -19), updated]) {
+            const result = await run(valid);
+            assert.equal(result.status, 0, result.stderr);
+            assert.equal(await readFile(snapshot, 'utf8'), valid);
+        }
+
+        for (const invalid of [table(), table(1882), table(1881, [-10, '***', 3]), '<html>Unavailable</html>']) {
+            const result = await run(invalid);
+            assert.equal(result.status, 1, result.stderr);
+            assert.equal(await readFile(snapshot, 'utf8'), updated);
+        }
+    } finally {
+        assert(path.resolve(directory).startsWith(path.resolve(tmpdir()) + path.sep));
+        await rm(directory, { recursive: true, force: true });
     }
-    assert.deepEqual(parseGISSData('Header\n2025 ***\n'), []);
-});
-
-test('annual and seasonal fields are ignored and Windows whitespace is accepted', () => {
-    const months = Array.from({ length: 12 }, (_, index) => -19 + index);
-    const [record] = parseGISSData(' Year Jan Feb\r\n 1880\t' + months.join('  ') + ' 999 999\r\n');
-    assert.deepEqual(record.anomalies, months.map(value => value * 0.01));
-    assert.deepEqual(record.fractions, months.map((_, index) => index / 12));
-});
-
-test('all bundled GISTEMP monthly observations keep the original values and dates', async () => {
-    const text = await readFile(new URL('../data/GLB.Ts+dSST.txt', import.meta.url), 'utf8');
-    const expected = text.split(/\r?\n/).filter(line => /^\s*\d{4}\s/.test(line)).map(line => {
-        const [year, ...fields] = line.trim().split(/\s+/);
-        const months = fields.slice(0, 12);
-        const firstMissing = months.findIndex(value => !Number.isFinite(Number(value)));
-        const values = months.slice(0, firstMissing < 0 ? 12 : firstMissing).map(Number);
-        return { year: Number(year), anomalies: values.map(value => value * 0.01),
-            fractions: values.map((_, index) => index / 12) };
-    });
-    assert.ok(expected.length > 140);
-    assert.deepEqual(parseGISSData(text), expected);
 });

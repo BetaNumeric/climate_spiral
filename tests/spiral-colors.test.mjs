@@ -240,21 +240,21 @@ test('seasonal legends handle constant, tiny and empty datasets without dividing
 
 test('all bundled datasets have adequate seasonal reference coverage in real source units', async () => {
     for (const [key, dataset] of Object.entries(DATASET_CONFIG)) {
-        if (!dataset.localPath) continue;
+        if (!dataset.localPath || dataset.cadence === 'daily') continue;
         const data = dataset.parse(await readFile(new URL('../' + dataset.localPath, import.meta.url), 'utf8'));
         const model = createSeasonalColorModel(data);
         assert.equal(model.standardPeriod, true, key);
         assert.ok(model.counts.every(count => count >= 20), key);
         for (const entry of data) {
-            for (let index = 0; index < entry.anomalies.length; index++) {
+            const count = entry.anomalies.length - Number(Boolean(entry.provisional));
+            for (let index = 0; index < count; index++) {
                 const month = Math.round(entry.fractions[index] * 12);
                 const value = entry.displayValues?.[index] ?? entry.anomalies[index];
                 assert.ok(Math.abs(model.anomalyAt(entry.year + month / 12) - (value - model.means[month])) < 1e-8, key);
             }
-            const count = new Set(entry.fractions).size;
             assert.equal(model.yearlyMonthCountAt(entry.year), count, key + ' coverage');
             if (count > 0) {
-                const annual = entry.anomalies.reduce((sum, value, index) => sum
+                const annual = entry.anomalies.slice(0, count).reduce((sum, value, index) => sum
                     + (entry.displayValues?.[index] ?? value) - model.means[Math.round(entry.fractions[index] * 12)], 0) / count;
                 assert.ok(Math.abs(model.yearlyAnomalyAt(entry.year) - annual) < 1e-8, key + ' eligible year');
             } else {
@@ -265,7 +265,7 @@ test('all bundled datasets have adequate seasonal reference coverage in real sou
 });
 
 test('value coloring retains each dataset legend without changing measurement descriptors', () => {
-    for (const key of ['temperature', 'ocean', 'land', 'arctic', 'antarctic', 'arcticvolume', 'co2', 'methane', 'sealevel']) {
+    for (const key of ['temperature', 'era5', 'ocean', 'land', 'arctic', 'antarctic', 'arcticvolume', 'co2', 'methane', 'sealevel']) {
         const measurement = getDatasetDisplay(key);
         const before = structuredClone(measurement.legendStops);
         const display = getSpiralColorDisplay('value', measurement, { startYear: 1880, endYear: 2026 });

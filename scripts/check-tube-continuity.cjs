@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { mkdirSync, writeFileSync } = require('node:fs');
+const { mkdirSync, readFileSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { chromium } = require('playwright');
@@ -23,6 +23,7 @@ const hooks = `
       return result;
     },
     pause() { if (isAnimating) toggleAnimation(); setPlaybackPosition(totalIndices); },
+    exportModel() { exportGLTF(); },
     synthetic() {
       const points = [new THREE.Vector3(1, 0, -2), new THREE.Vector3(2, 1, -1),
         new THREE.Vector3(2, 2, 1), new THREE.Vector3(1, 3, 2)];
@@ -85,8 +86,8 @@ const hooks = `
       input.dispatchEvent(new Event('input'));
       setPlaybackPosition(totalIndices);
     },
-    view(close) {
-      cameraController.setView('top', { duration: 0 });
+    view(close, view = 'top') {
+      cameraController.setView(view, { duration: 0 });
       controls.enableDamping = false;
       if (close) {
         const point = generatedGeometryData.find(p => p.decimalYear === 1950).point;
@@ -97,6 +98,37 @@ const hooks = `
         activeCamera.updateProjectionMatrix();
         controls.update();
       }
+    },
+    capLighting() {
+      const testScene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(38, activeCamera.aspect, 0.1, 10);
+      const points = [-1, 1].map(x => new THREE.Vector3(x, 0, 0));
+      const colors = points.map(() => new THREE.Color('#496576'));
+      const geometry = spiralGeometry.createDataTubeGeometry(points, colors, 0.4, 12, null, true);
+      const bodyMaterial = spiralMesh.material;
+      const glossy = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: bodyMaterial.roughness });
+      const mesh = new THREE.Mesh(geometry, glossy);
+      const light = new THREE.DirectionalLight(0xffffff, 1.5);
+      testScene.add(mesh, light, new THREE.AmbientLight(0xffffff, 0.6));
+      const readPixel = material => {
+        mesh.material = material;
+        renderer.render(testScene, camera);
+        const gl = renderer.getContext(), pixel = new Uint8Array(4);
+        gl.readPixels(Math.floor(gl.drawingBufferWidth / 2), Math.floor(gl.drawingBufferHeight / 2),
+          1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        return Array.from(pixel);
+      };
+      const compare = (x, z) => {
+        camera.position.set(x, 0, z);
+        light.position.copy(camera.position);
+        camera.lookAt(0, 0, 0);
+        return { glossy: readPixel(glossy), matte: readPixel(bodyMaterial) };
+      };
+      const cap = compare(3, 0), wall = compare(0, 3);
+      geometry.dispose();
+      glossy.dispose();
+      renderer.render(scene, activeCamera);
+      return { cap, wall };
     },
     pixels() {
       renderer.render(scene, activeCamera);
@@ -161,6 +193,25 @@ const hooks = `
       await page.evaluate(() => tubeTest.morph(1));
       await page.screenshot({ path: join(output, name + '-unwrapped.png') });
       assert.ok(await page.evaluate(() => tubeTest.pixels()) > 500);
+      await page.evaluate(() => tubeTest.view(true, 'right'));
+      await page.screenshot({ path: join(output, name + '-unwrapped-right-close.png') });
+      const { cap, wall } = await page.evaluate(() => tubeTest.capLighting());
+      console.log(name, 'cap lighting', cap, 'tube wall lighting', wall);
+      assert.ok(cap.matte[2] > 30 && cap.matte[2] < cap.glossy[2] - 10, 'The caps should remain visible without a hotspot');
+      assert.deepEqual(wall.matte, wall.glossy, 'Matte cap shading should not change the tube wall material');
+      if (name === 'desktop') {
+        const download = page.waitForEvent('download');
+        await page.evaluate(() => tubeTest.exportModel());
+        const glb = readFileSync(await (await download).path());
+        const gltf = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
+        const primitives = gltf.meshes[0].primitives;
+        assert.equal(primitives.length, 2);
+        const [body, caps] = primitives.map(p => gltf.materials[p.material].pbrMetallicRoughness);
+        assert.equal(body.roughnessFactor, 0.3);
+        assert.equal(caps.roughnessFactor ?? 1, 1);
+        assert.ok(caps.baseColorFactor[0] < 1);
+        assert.ok(primitives.every(p => !('_CAPMASK' in p.attributes)));
+      }
       assert.deepEqual(errors, []);
       await context.close();
     }

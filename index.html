@@ -85,6 +85,10 @@
             <div class="settings-dataset">
                 <label for="datasetSelect">Dataset</label>
                 <select id="datasetSelect"></select>
+                <div id="era5Cadence" class="layout-modes" role="radiogroup" aria-label="ERA5 resolution" hidden>
+                    <label><input type="radio" name="era5Cadence" value="era5" checked><span>Monthly</span></label>
+                    <label><input type="radio" name="era5Cadence" value="era5daily"><span>Daily</span></label>
+                </div>
                 <div id="localTemperatureControls" hidden>
                     <form id="localSearchForm" role="search" aria-label="Find a location">
                         <div class="local-search-field">
@@ -132,9 +136,23 @@
             </div>
 
             
-            <details id="animationSettings" class="settings-section" open>
-                <summary>Speed</summary>
+            <details id="viewSettings" class="settings-section">
+                <summary>View</summary>
                 <div class="settings-section-content">
+                    <div class="setting-row">
+                        <label for="colorMode">Color By</label>
+                        <select id="colorMode">
+                            <option value="value" selected>Value</option>
+                            <option value="year">Year</option>
+                            <option value="seasonal">Monthly Anomaly</option>
+                            <option value="annual">Yearly Anomaly</option>
+                            <option value="single">Single Color</option>
+                        </select>
+                    </div>
+                    <div id="singleColorRow" class="setting-row" hidden>
+                        <label for="singleColor">Line Color</label>
+                        <input id="singleColor" type="color" value="#d7e3ea">
+                    </div>
                     <div class="setting-row setting-column">
                         <div class="slider-label">
                             <label for="speedSlider">Months per frame</label>
@@ -142,55 +160,10 @@
                         </div>
                         <input type="range" id="speedSlider" min="1" max="12" step="1" value="7">
                     </div>
-                </div>
-            </details>
-
-            <details id="viewSettings" class="settings-section">
-                <summary>View</summary>
-                <div class="settings-section-content">
-                    <div class="setting-row">
-                        <label for="cameraViewSelect">Camera View</label>
-                        <select id="cameraViewSelect">
-                            <option value="" selected disabled>Choose...</option>
-                            <option value="top">Top</option>
-                            <option value="front">Front</option>
-                            <option value="right">Right</option>
-                            <option value="back">Back</option>
-                            <option value="left">Left</option>
-                        </select>
-                    </div>
                     <div class="setting-row">
                         <label for="helpersToggle">Show Annotations</label>
                         <span class="switch">
                             <input type="checkbox" id="helpersToggle" checked>
-                            <span class="slider-switch"></span>
-                        </span>
-                    </div>
-                    <div class="setting-row">
-                        <label for="orthoToggle">Orthographic View</label>
-                        <span class="switch">
-                            <input type="checkbox" id="orthoToggle" checked>
-                            <span class="slider-switch"></span>
-                        </span>
-                    </div>
-                    <div class="setting-row">
-                        <label for="fitTopViewToggle">Fit Top View</label>
-                        <span class="switch">
-                            <input type="checkbox" id="fitTopViewToggle" checked>
-                            <span class="slider-switch"></span>
-                        </span>
-                    </div>
-                    <div class="setting-row">
-                        <label for="freeCameraToggle">Free Camera</label>
-                        <span class="switch">
-                            <input type="checkbox" id="freeCameraToggle">
-                            <span class="slider-switch"></span>
-                        </span>
-                    </div>
-                    <div class="setting-row">
-                        <label for="smoothSpiralToggle">Smooth Lines</label>
-                        <span class="switch">
-                            <input type="checkbox" id="smoothSpiralToggle" checked>
                             <span class="slider-switch"></span>
                         </span>
                     </div>
@@ -215,63 +188,76 @@
                         </div>
                         <input type="range" id="thicknessSlider" min="0.05" max="1.5" step="0.05" value="1" aria-valuetext="100%">
                     </div>
-                    <div class="setting-row">
-                        <label for="tubeSides">Tube Sides</label>
-                        <select id="tubeSides">
-                            <option value="4">4</option>
-                            <option value="6">6</option>
-                            <option value="8">8</option>
-                            <option value="12" selected>12</option>
-                            <option value="16">16</option>
-                            <option value="24">24</option>
-                        </select>
-                    </div>
-                    <div class="setting-row">
-                        <label for="curveSegments">Segments per Month</label>
-                        <select id="curveSegments">
-                            <option value="3">3</option>
-                            <option value="6">6</option>
-                            <option value="12" selected>12</option>
-                            <option value="24">24</option>
-                        </select>
-                    </div>
-                    <div class="setting-row">
-                        <label for="colorMode">Color By</label>
-                        <select id="colorMode">
-                            <option value="value" selected>Value</option>
-                            <option value="year">Year</option>
-                            <option value="seasonal">Monthly Anomaly</option>
-                            <option value="annual">Yearly Anomaly</option>
-                            <option value="single">Single Color</option>
-                        </select>
-                    </div>
-                    <div id="singleColorRow" class="setting-row" hidden>
-                        <label for="singleColor">Line Color</label>
-                        <input id="singleColor" type="color" value="#d7e3ea">
-                    </div>
-                </div>
-            </details>
-
-
-            <details id="dataSettings" class="settings-section">
-                <summary>Data Source</summary>
-                <div class="settings-section-content">
-                    <div class="data-source-status">
-                        <span id="dataOrigin">(Loading data...)</span>
-                        <span id="fetchStatus" class="loading-text" role="status">Loading data...</span>
-                    </div>
-                    <div class="setting-row" id="interpolationRow" style="display:none;">
-                        <label for="interpolationToggle">Interpolate Gaps</label>
-                        <span class="switch">
-                            <input type="checkbox" id="interpolationToggle">
-                            <span class="slider-switch"></span>
-                        </span>
-                    </div>
-                    <div class="data-actions">
-                        <button id="fetchBtn" class="upload-label" type="button">Fetch Latest</button>
-                        <button id="fileUploadBtn" class="upload-label" type="button">Load .txt</button>
-                    </div>
-                    <input type="file" id="fileUpload" accept=".txt" hidden>
+                    <details id="advancedSettings" class="settings-section">
+                        <summary>Advanced</summary>
+                        <div class="settings-section-content">
+                            <section class="settings-group" aria-labelledby="cameraSettingsTitle">
+                                <h3 id="cameraSettingsTitle">Camera</h3>
+                                <div class="setting-row">
+                                    <label for="cameraViewSelect">Camera View</label>
+                                    <select id="cameraViewSelect">
+                                        <option value="" selected disabled>Choose...</option>
+                                        <option value="top">Top</option>
+                                        <option value="front">Front</option>
+                                        <option value="right">Right</option>
+                                        <option value="back">Back</option>
+                                        <option value="left">Left</option>
+                                    </select>
+                                </div>
+                                <div class="setting-row">
+                                    <label for="orthoToggle">Orthographic View</label>
+                                    <span class="switch">
+                                        <input type="checkbox" id="orthoToggle" checked>
+                                        <span class="slider-switch"></span>
+                                    </span>
+                                </div>
+                                <div class="setting-row">
+                                    <label for="fitTopViewToggle">Fit Top View</label>
+                                    <span class="switch">
+                                        <input type="checkbox" id="fitTopViewToggle" checked>
+                                        <span class="slider-switch"></span>
+                                    </span>
+                                </div>
+                                <div class="setting-row">
+                                    <label for="freeCameraToggle">Free Camera</label>
+                                    <span class="switch">
+                                        <input type="checkbox" id="freeCameraToggle">
+                                        <span class="slider-switch"></span>
+                                    </span>
+                                </div>
+                            </section>
+                            <section id="renderSettings" class="settings-group" aria-labelledby="renderSettingsTitle">
+                                <h3 id="renderSettingsTitle">Rendering</h3>
+                                <div class="setting-row">
+                                    <label for="smoothSpiralToggle">Smooth Lines</label>
+                                    <span class="switch">
+                                        <input type="checkbox" id="smoothSpiralToggle" checked>
+                                        <span class="slider-switch"></span>
+                                    </span>
+                                </div>
+                                <div class="setting-row">
+                                    <label for="tubeSides">Tube Sides</label>
+                                    <select id="tubeSides">
+                                        <option value="4">4</option>
+                                        <option value="6">6</option>
+                                        <option value="8">8</option>
+                                        <option value="12" selected>12</option>
+                                        <option value="16">16</option>
+                                        <option value="24">24</option>
+                                    </select>
+                                </div>
+                                <div class="setting-row">
+                                    <label for="curveSegments">Segments per Month</label>
+                                    <select id="curveSegments">
+                                        <option value="3">3</option>
+                                        <option value="6">6</option>
+                                        <option value="12" selected>12</option>
+                                        <option value="24">24</option>
+                                    </select>
+                                </div>
+                            </section>
+                        </div>
+                    </details>
                 </div>
             </details>
 
@@ -351,6 +337,28 @@
                     <progress id="videoExportProgress" max="100" value="0" aria-label="Video export progress" hidden></progress>
                     <p id="videoExportStatus" role="status" aria-live="polite"></p>
                     <a id="videoDownload" hidden></a>
+                </div>
+            </details>
+
+            <details id="dataSettings" class="settings-section">
+                <summary>Data Source</summary>
+                <div class="settings-section-content">
+                    <div class="data-source-status">
+                        <span id="dataOrigin">(Loading data...)</span>
+                        <span id="fetchStatus" class="loading-text" role="status">Loading data...</span>
+                    </div>
+                    <div class="setting-row" id="interpolationRow" style="display:none;">
+                        <label for="interpolationToggle">Interpolate Gaps</label>
+                        <span class="switch">
+                            <input type="checkbox" id="interpolationToggle">
+                            <span class="slider-switch"></span>
+                        </span>
+                    </div>
+                    <div class="data-actions">
+                        <button id="fetchBtn" class="upload-label" type="button">Fetch Latest</button>
+                        <button id="fileUploadBtn" class="upload-label" type="button">Load .txt</button>
+                    </div>
+                    <input type="file" id="fileUpload" accept=".txt" hidden>
                 </div>
             </details>
         </div>
@@ -435,7 +443,7 @@
         import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
         import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
         import { createSpiralSvg } from './svg-export.mjs';
-        import { calendarYear, layoutEase, graphLayout, unrollPolar, unrollFrame,
+        import { calendarYear, layoutEase, graphLayout, unrollPolar, unrollFrame, areAdjacentMonths,
             monthLabelOpacity, graphYearLabelOffset, verticalGuidePosition, fitTopHalfHeight } from './spiral-layout.mjs';
         import { VIDEO_EXPORT_FPS } from './video-export.mjs';
         import { DATASET_CONFIG, getDatasetByKey, getDatasetPresentation, parseDatasetData, hasUsableData } from './datasets.mjs';
@@ -448,10 +456,12 @@
         import { SEA_LEVEL_TICKS, seaLevelMmToSpiralValue } from './sea-level-data.mjs';
         import { METHANE_TICKS, methanePpbToSpiralValue } from './methane-data.mjs';
         import { OCEAN_PH_TICKS, oceanPhToSpiralValue } from './ocean-ph-data.mjs';
+        import { getEra5CalendarDate, getEra5DayOffset } from './era5-data.mjs';
 
         // --- Configuration ---
         const spiralGeometry = createSpiralGeometry(THREE);
         const DEFAULT_TUBE_RADIUS = 0.12;
+        const TUBE_CAP_DIFFUSE = 0.6;
         const CONFIG = {
             radiusBase: 10,       
             radiusScale: 5,       
@@ -480,6 +490,7 @@
         let scene, renderer, controls;
         let perspectiveCamera, orthographicCamera, activeCamera;
         let spiralMesh, spiralLine, endCapMesh;
+        let provisionalTip = null;
         let yearLabelsGroup, monthLabelsGroup; 
         let tempGridGroup, tempLabelGroup, tempVerticalGroup;
         let yearIndicatorMesh, yearIndicatorTexture, yearIndicatorContext;
@@ -516,6 +527,7 @@
         let startYear = 0;
         let endYear = 0;
         let monthsPerFrame = 7;
+        let daysPerFrame = 60;
         let nextPlaybackFrameAt = 0;
         const endCapDirection = new THREE.Vector3();
         const endCapTarget = new THREE.Vector3();
@@ -615,7 +627,8 @@
             cameraController.setupGestures();
             videoController = createVideoController({
                 THREE, renderer, cameraController, fontFamily: FONT_FAMILY,
-                getSceneState: () => ({ activeCamera, controls, spiralMesh, timelineStops, monthsPerFrame,
+                getSceneState: () => ({ activeCamera, controls, spiralMesh, timelineStops,
+                    observationsPerFrame: getPlaybackRate(), cadence: getActiveDataset().cadence,
                     layoutMix, animationIndex, isAnimating, totalIndices, currentDatasetKey, startYear, endYear,
                     localSnapshot, localTemperatureMode: getLocalTemperatureMode(), spiralHeight }),
                 getActiveColorDisplay, getFraming: getVideoFraming, finishLayoutTransition,
@@ -707,6 +720,28 @@
             return getDatasetByKey(currentDatasetKey);
         }
 
+        function isDaily() { return getActiveDataset().cadence === 'daily'; }
+        function usesMonthEndLabels() { return currentDatasetKey === 'era5' || isDaily(); }
+        function getPlaybackRate() { return isDaily() ? daysPerFrame : monthsPerFrame; }
+        function getSpiralRadialSegments() { return isDaily() ? 1 : CONFIG.radialSegments; }
+        function getLineWidth() {
+            return DEFAULT_TUBE_RADIUS * (isDaily() ? 1 : 2) * document.getElementById('thicknessSlider').valueAsNumber;
+        }
+
+        function getObservationDate(decimalYear, provisional = null) {
+            if (provisional) {
+                const [year, month, day] = provisional.through.split('-').map(Number);
+                return { year, label: MONTHS_NAMES[month - 1] + ' ' + day, month: year * 12 + month - 1 };
+            }
+            if (isDaily()) {
+                const { year, month, day } = getEra5CalendarDate(decimalYear);
+                return { year, label: MONTHS_NAMES[month] + ' ' + day, month: year * 12 + month };
+            }
+            const year = calendarYear(decimalYear);
+            const month = Math.min(11, Math.max(0, Math.floor((decimalYear - year) * 12 + 1e-6)));
+            return { year, label: MONTHS_NAMES[month], month: year * 12 + month };
+        }
+
         function updateDataStatus(message, color = "#f39c12", hideAfterMs = 0) {
             const statusEl = document.getElementById('fetchStatus');
             if (!statusEl) return;
@@ -752,7 +787,8 @@
             const unavailableColor = new THREE.Color(UNAVAILABLE_ANOMALY_COLOR);
             const extent = getActiveColorDisplay().legendRange?.[1];
             const color = new THREE.Color();
-            recolorSpiral(spiralMesh.geometry, generatedGeometryData, CONFIG.radialSegments, point => {
+            const daily = isDaily();
+            recolorSpiral(spiralMesh.geometry, generatedGeometryData, getSpiralRadialSegments(), point => {
                 if (mode === 'value') return point.valueColor;
                 if (mode === 'single') return single;
                 if (mode === 'seasonal' || mode === 'annual') {
@@ -761,7 +797,9 @@
                     const fraction = THREE.MathUtils.clamp((value / extent + 1) / 2, 0, 1);
                     return sampleColorStops(ANOMALY_COLOR_STOPS, anomalyColors, fraction, color);
                 }
-                const fraction = getYearColorFraction(point.decimalYear, startYear, endYear);
+                const year = daily ? getEra5CalendarDate(point.decimalYear).year
+                    : provisionalTip && point === generatedGeometryData.at(-1) ? endYear : point.decimalYear;
+                const fraction = getYearColorFraction(year, startYear, endYear);
                 return sampleColorStops(YEAR_COLOR_STOPS, yearColors, fraction, color);
             });
             updateSpiralVisuals();
@@ -770,6 +808,14 @@
 
         function formatMetricValue(displayValue) {
             return formatDatasetValue(displayValue, getActiveDisplay());
+        }
+
+        function getProvisionalCaption() {
+            if (!provisionalTip) return '';
+            const { through, days, daysInMonth } = provisionalTip;
+            const month = MONTHS_NAMES[Number(through.slice(5, 7)) - 1];
+            const range = month + ' 1' + (days > 1 ? '\u2013' + days : '');
+            return range + ' \u00b7 ' + (days < daysInMonth ? 'Month to date (provisional)' : 'Provisional daily mean');
         }
 
         function getDatasetRadiusBase() {
@@ -873,7 +919,25 @@
                 sourceLink.href = dataset.sourceHref;
                 sourceLink.innerText = dataset.sourceLabel;
             }
-            datasetSelect.value = currentDatasetKey;
+            datasetSelect.value = dataset.variantOf ?? currentDatasetKey;
+            document.getElementById('era5Cadence').hidden = datasetSelect.value !== 'era5';
+            document.querySelectorAll('input[name="era5Cadence"]').forEach(input => {
+                input.checked = input.value === currentDatasetKey;
+            });
+            const daily = isDaily();
+            const speedSlider = document.getElementById('speedSlider');
+            speedSlider.max = daily ? 120 : 12;
+            speedSlider.value = getPlaybackRate();
+            document.getElementById('speedValue').textContent = speedSlider.value;
+            speedSlider.labels[0].textContent = daily ? 'Days per frame' : 'Months per frame';
+            const unit = daily ? 'day' : 'month';
+            for (const [id, direction, key] of [['stepBackBtn', 'Previous', ','], ['stepForwardBtn', 'Next', '.']]) {
+                const button = document.getElementById(id);
+                button.setAttribute('aria-label', `${direction} ${unit}`);
+                button.title = `${direction} ${unit} (${key}); Shift: ${direction} year; Hold to repeat`;
+            }
+            const colorMode = document.getElementById('colorMode');
+            for (const mode of ['seasonal', 'annual']) colorMode.querySelector(`[value="${mode}"]`).disabled = daily;
             settingsSourceLink.textContent = dataset.sourceLabel;
             settingsSourceLink.href = dataset.sourceHref;
             const fileExtension = dataset.fileExtension || '.txt';
@@ -885,7 +949,15 @@
             if (interpolationRow && !dataset.supportsInterpolation) {
                 interpolationRow.style.display = "none";
             }
-            if (smoothSpiralToggle) smoothSpiralToggle.disabled = false;
+            smoothSpiralToggle.disabled = daily;
+            const tubeToggle = document.getElementById('tubeToggle');
+            tubeToggle.disabled = daily;
+            const tubeSides = document.getElementById('tubeSides');
+            const curveSegments = document.getElementById('curveSegments');
+            tubeSides.disabled = daily || !tubeToggle.checked;
+            curveSegments.disabled = daily || !smoothSpiralToggle.checked;
+            tubeToggle.closest('.setting-row').hidden = daily;
+            document.getElementById('renderSettings').hidden = daily;
             if (infoTemp) {
                 infoTemp.innerText = '-- ' + getActiveDisplay().unit;
             }
@@ -906,6 +978,7 @@
         function restoreOrStartDatasetPlayback() {
             const state = datasetPlaybackState[currentDatasetKey];
             if (!state || !state.initialized) {
+                if (isDaily()) { setPlaybackPosition(totalIndices); return; }
                 resetAnimation();
                 saveCurrentDatasetPlaybackState();
                 return;
@@ -951,15 +1024,40 @@
             const spiralClone = spiralLine
                 ? new THREE.LineSegments(spiralLine.centerGeometry.clone(), new THREE.LineBasicMaterial({ vertexColors: true }))
                 : spiralMesh.clone();
-            if (!spiralLine) spiralClone.geometry = spiralMesh.geometry.clone();
+            if (!spiralLine) {
+                const geometry = spiralClone.geometry = spiralMesh.geometry.clone();
+                const caps = geometry.getAttribute('capMask');
+                if (caps) {
+                    const wallIndices = [], capIndices = [], indices = geometry.index.array;
+                    for (let i = 0; i < indices.length; i += 3) {
+                        const group = caps.getX(indices[i]) ? capIndices : wallIndices;
+                        group.push(indices[i], indices[i + 1], indices[i + 2]);
+                    }
+                    geometry.setIndex(wallIndices.concat(capIndices));
+                    geometry.addGroup(0, wallIndices.length, 0);
+                    geometry.addGroup(wallIndices.length, capIndices.length, 1);
+                    geometry.deleteAttribute('capMask');
+                    const matte = spiralMesh.material.clone();
+                    matte.roughness = 1;
+                    matte.color.multiplyScalar(TUBE_CAP_DIFFUSE);
+                    spiralClone.material = [spiralMesh.material, matte];
+                }
+            }
             spiralClone.geometry.setDrawRange(0, Infinity);
+            if (provisionalTip) spiralClone.userData.provisionalEndpoint = { ...provisionalTip,
+                source: getActiveDataset().sourceLabel, note: 'Mean of available daily anomalies' };
+
+            const disposeExport = () => {
+                spiralClone.geometry.dispose();
+                if (spiralClone.isLineSegments) spiralClone.material.dispose();
+                else if (Array.isArray(spiralClone.material)) spiralClone.material[1].dispose();
+            };
             
             // Execute Export
             exporter.parse(
                 spiralClone,
                 function ( gltf ) {
-                    spiralClone.geometry.dispose();
-                    if (spiralClone.isLineSegments) spiralClone.material.dispose();
+                    disposeExport();
                     const blob = new Blob( [ gltf ], { type: 'application/octet-stream' } );
                     const url = URL.createObjectURL( blob );
                     const link = document.createElement( 'a' );
@@ -972,8 +1070,7 @@
                     URL.revokeObjectURL( url );
                 },
                 function ( error ) {
-                    spiralClone.geometry.dispose();
-                    if (spiralClone.isLineSegments) spiralClone.material.dispose();
+                    disposeExport();
                     console.error( 'An error happened during export:', error );
                 },
                 { binary: true }
@@ -988,8 +1085,8 @@
                 const dataset = getDatasetPresentation(currentDatasetKey, { snapshot: localSnapshot,
                     temperatureDisplay: getLocalTemperatureMode() });
                 const last = generatedGeometryData.at(-1);
-                const year = calendarYear(last.decimalYear);
-                const endDate = MONTHS_NAMES[Math.min(11, Math.round((last.decimalYear - year) * 12))] + ' ' + year;
+                const { year, label } = getObservationDate(last.decimalYear, provisionalTip);
+                const endDate = label + ' ' + year;
                 const location = currentDatasetKey === 'local' && localSnapshot
                     ? localSnapshot.location.name.replaceAll('_', ' ') : '';
                 const legend = getActiveColorDisplay();
@@ -999,13 +1096,13 @@
                 const legendPercent = legend.showMarker && !last.spiralMissing && Number.isFinite(legendValue)
                     ? getLegendPercent(legendValue, legend) : null;
                 const coverageCaption = mode === 'annual'
-                    ? getYearlyCoverageCaption(seasonalColorModel.yearlyMonthCountAt(last.decimalYear)) : '';
-                if (coverageCaption) legend.caption = (legend.caption ?? '') + ' | ' + coverageCaption;
+                    ? getYearlyCoverageCaption(seasonalColorModel.yearlyMonthCountAt(year)) : '';
+                legend.caption = [legend.caption, coverageCaption, getProvisionalCaption()].filter(Boolean).join(' | ');
                 const svg = createSpiralSvg({
                     samples: generatedGeometryData.map(point => ({ x: point.spiralPoint.x, y: point.spiralPoint.z,
                         color: '#' + point.color.getHexString(), decimalYear: point.decimalYear, missing: point.spiralMissing })),
                     preserveMonthlyGaps: Boolean(getActiveDataset().preserveMonthlyGaps),
-                    lineWidth: DEFAULT_TUBE_RADIUS * 2 * document.getElementById('thicknessSlider').valueAsNumber,
+                    lineWidth: getLineWidth(),
                     monthRadius: getSpiralRadius(getOuterRingValue(currentMaxAnomaly)) + CONFIG.monthLabelOffset,
                     months: MONTHS_NAMES,
                     references: getReferenceValues().map(value => ({ radius: getSpiralRadius(value), label: formatReferenceValue(value, getActiveDisplay()) })),
@@ -1015,6 +1112,7 @@
                     description: dataset.description,
                     sourceLabel: dataset.sourceLabel, sourceHref: dataset.sourceHref,
                     legend, legendPercent, endYear: year, endDate, endValue: formatMetricValue(last.displayValue),
+                    endIsProvisional: Boolean(provisionalTip),
                 });
                 const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
                 const link = document.createElement('a');
@@ -1284,7 +1382,7 @@
             const buttonGroup = document.getElementById('buttonGroup');
 
             Object.entries(DATASET_CONFIG).forEach(([key, dataset]) => {
-                datasetSelect.add(new Option(dataset.title, key));
+                if (!dataset.variantOf) datasetSelect.add(new Option(dataset.title, key));
             });
             datasetSelect.value = currentDatasetKey;
 
@@ -1391,16 +1489,19 @@
                 setPlaybackPosition(closest, false);
             });
             smoothSpiralSwitch.addEventListener('change', () => updateLineSettings());
-            datasetSelect.addEventListener('change', (e) => {
-                const nextDatasetKey = e.target.value;
-                if (videoController.isRecording || !Object.hasOwn(DATASET_CONFIG, nextDatasetKey) || nextDatasetKey === currentDatasetKey) {
-                    datasetSelect.value = currentDatasetKey;
+            let monthlyColorMode;
+            function switchDataset(nextDatasetKey) {
+                const next = getDatasetByKey(nextDatasetKey);
+                if (videoController.isBusy || !next || nextDatasetKey === currentDatasetKey) {
+                    datasetSelect.value = getActiveDataset().variantOf ?? currentDatasetKey;
                     return;
                 }
                 saveCurrentDatasetPlaybackState();
                 localControls.cancel();
                 datasetLoader.cancel();
                 const colorMode = document.getElementById('colorMode');
+                if (isDaily() && monthlyColorMode) colorMode.value = monthlyColorMode;
+                monthlyColorMode = null;
                 if (nextDatasetKey === 'local') {
                     nonLocalColorMode = colorMode.value;
                     colorMode.value = localColorMode;
@@ -1408,12 +1509,21 @@
                     localColorMode = colorMode.value;
                     colorMode.value = nonLocalColorMode;
                 }
+                if (next.cadence === 'daily' && ['seasonal', 'annual'].includes(colorMode.value)) {
+                    monthlyColorMode = colorMode.value;
+                    colorMode.value = 'value';
+                }
                 document.getElementById('singleColorRow').hidden = colorMode.value !== 'single';
+                const wasDaily = isDaily();
                 currentDatasetKey = nextDatasetKey;
                 document.getElementById('svgExportBtn').disabled = true;
-                if (nextDatasetKey === 'local') clearDataVisualization();
+                if (nextDatasetKey === 'local' || wasDaily || isDaily()) clearDataVisualization();
                 applyDatasetUI();
                 datasetLoader.loadBundled();
+            }
+            datasetSelect.addEventListener('change', event => switchDataset(event.target.value));
+            document.querySelectorAll('input[name="era5Cadence"]').forEach(input => {
+                input.addEventListener('change', () => { if (input.checked) switchDataset(input.value); });
             });
             
             freeCamSwitch.addEventListener('change', (e) => {
@@ -1480,8 +1590,9 @@
             skipEndBtn.addEventListener('click', skipToEnd);
             
             speedSlider.addEventListener('input', (e) => {
-                monthsPerFrame = Number(e.target.value);
-                document.getElementById('speedValue').textContent = String(monthsPerFrame);
+                if (isDaily()) daysPerFrame = Number(e.target.value);
+                else monthsPerFrame = Number(e.target.value);
+                document.getElementById('speedValue').textContent = String(getPlaybackRate());
                 videoController.updateDurationEstimate();
             });
 
@@ -1510,13 +1621,13 @@
                 CONFIG.tubeRadius = tube ? DEFAULT_TUBE_RADIUS * scale : 0;
                 CONFIG.radialSegments = Number(document.getElementById('tubeSides').value);
                 CONFIG.curveSegments = Number(document.getElementById('curveSegments').value);
-                document.getElementById('tubeSides').disabled = !tube;
-                document.getElementById('curveSegments').disabled = !smoothSpiralSwitch.checked;
+                document.getElementById('tubeSides').disabled = isDaily() || !tube;
+                document.getElementById('curveSegments').disabled = isDaily() || !smoothSpiralSwitch.checked;
                 const label = `${Math.round(scale * 100)}%`;
                 document.getElementById('thicknessValue').textContent = label;
                 slider.setAttribute('aria-valuetext', label);
                 if (!rebuild && spiralLine) {
-                    spiralLine.material.linewidth = DEFAULT_TUBE_RADIUS * 2 * scale;
+                    spiralLine.material.linewidth = getLineWidth();
                     invalidateScene();
                 } else {
                     updateDataVisualization();
@@ -1524,7 +1635,7 @@
                 }
             }
             document.getElementById('thicknessSlider').addEventListener('input', () => {
-                updateLineSettings(document.getElementById('tubeToggle').checked);
+                updateLineSettings(!isDaily() && document.getElementById('tubeToggle').checked);
             });
             document.getElementById('tubeToggle').addEventListener('change', () => updateLineSettings());
             document.getElementById('tubeSides').addEventListener('change', () => updateLineSettings());
@@ -1555,13 +1666,14 @@
             if(yearIndicatorMesh && generatedGeometryData) {
                 const pointCount = generatedGeometryData.length;
                 // Use the geometry stride directly so exact month stops cannot round down a sample.
-                const idx = Math.min(Math.floor(index / (CONFIG.radialSegments * 6)), pointCount - 1);
+                const idx = Math.min(Math.floor(index / (getSpiralRadialSegments() * 6)), pointCount - 1);
                 
                 const ptData = generatedGeometryData[idx];
                 
                 if (ptData) {
                     const exactYear = ptData.decimalYear;
-                    const displayYear = calendarYear(exactYear);
+                    const tip = idx === pointCount - 1 ? provisionalTip : null;
+                    const { year: displayYear, label } = getObservationDate(exactYear, tip);
                     const currentAnomaly = ptData.anomaly || 0;
                     const currentDisplayValue = Number.isFinite(ptData.displayValue) ? ptData.displayValue : currentAnomaly;
                     
@@ -1572,8 +1684,7 @@
                     yearIndicatorMesh.position.y = (yearOffset * CONFIG.heightPerYear) + 2; 
                     
                     document.getElementById('infoYear').innerText = displayYear;
-                    const monthIndex = Math.min(11, Math.max(0, Math.floor((exactYear - displayYear) * 12 + 1e-6)));
-                    document.getElementById('infoMonth').innerText = MONTHS_NAMES[monthIndex];
+                    document.getElementById('infoMonth').innerText = label;
                     
                     document.getElementById('infoTemp').innerText = ptData.spiralMissing ? 'No data' : formatMetricValue(currentDisplayValue);
                     const colorDisplay = getActiveColorDisplay();
@@ -1582,9 +1693,10 @@
                         : mode === 'seasonal' ? ptData.seasonalAnomaly
                         : mode === 'annual' ? ptData.yearlyAnomaly : currentDisplayValue;
                     const coverageCaption = mode === 'annual'
-                        ? getYearlyCoverageCaption(seasonalColorModel.yearlyMonthCountAt(exactYear)) : '';
-                    document.getElementById('legendCaption').textContent = (colorDisplay.caption ?? '')
-                        + (coverageCaption ? ' \u00b7 ' + coverageCaption : '');
+                        ? getYearlyCoverageCaption(seasonalColorModel.yearlyMonthCountAt(displayYear)) : '';
+                    const provisionalCaption = tip ? getProvisionalCaption() : '';
+                    document.getElementById('legendCaption').textContent = [colorDisplay.caption, coverageCaption, provisionalCaption]
+                        .filter(Boolean).join(' \u00b7 ');
                     document.getElementById('legendMarker').hidden = Boolean(ptData.spiralMissing)
                         || !colorDisplay.showMarker || !Number.isFinite(legendValue);
                     if (colorDisplay.showMarker) {
@@ -1666,32 +1778,33 @@
 
         function getAdjacentTimelineStop(direction, steps = 1) {
             if (!timelineStops.length) return direction < 0 ? 0 : totalIndices;
-
-            const epsilon = 0.5;
-            let remaining = steps;
-            if (direction < 0) {
-                for (let i = timelineStops.length - 1; i >= 0; i--) {
-                    if (timelineStops[i] < animationIndex - epsilon && --remaining === 0) return timelineStops[i];
-                }
-                return timelineStops[0];
+            const limit = animationIndex + direction * 0.5;
+            let low = 0, high = timelineStops.length;
+            while (low < high) {
+                const middle = Math.floor((low + high) / 2);
+                const value = timelineStops[middle];
+                if (value < limit || (direction > 0 && value === limit)) low = middle + 1;
+                else high = middle;
             }
-
-            for (let i = 0; i < timelineStops.length; i++) {
-                if (timelineStops[i] > animationIndex + epsilon && --remaining === 0) return timelineStops[i];
-            }
-            return timelineStops[timelineStops.length - 1];
+            const ordinal = direction > 0 ? low + steps - 1 : low - steps;
+            return timelineStops[THREE.MathUtils.clamp(ordinal, 0, timelineStops.length - 1)];
         }
 
         function stepTimeline(direction, months = 1) {
             if (videoController.isBusy || !spiralMesh || !timelineStops.length) return false;
             const previousIndex = animationIndex;
-            const monthAt = index => {
-                const point = generatedGeometryData[Math.min(Math.floor(index / (CONFIG.radialSegments * 6)), generatedGeometryData.length - 1)];
-                return Math.floor(point.decimalYear * 12 + 1e-5);
-            };
-            const nextIndex = months === 1 ? getAdjacentTimelineStop(direction)
-                : getCalendarStepIndex(timelineStops.map(index => ({ index, month: monthAt(index) })),
+            const stride = getSpiralRadialSegments() * 6;
+            const dateAt = index => generatedGeometryData[Math.min(Math.floor(index / stride), generatedGeometryData.length - 1)].decimalYear;
+            let nextIndex;
+            if (months === 1) nextIndex = getAdjacentTimelineStop(direction);
+            else if (isDaily()) {
+                const day = getEra5DayOffset(dateAt(animationIndex), direction);
+                nextIndex = timelineStops[THREE.MathUtils.clamp(day, 0, timelineStops.length - 1)];
+            } else {
+                const monthAt = index => getObservationDate(dateAt(index), index >= totalIndices ? provisionalTip : null).month;
+                nextIndex = getCalendarStepIndex(timelineStops.map(index => ({ index, month: monthAt(index) })),
                     monthAt(animationIndex), direction, months);
+            }
             setPlaybackPosition(nextIndex);
             return animationIndex !== previousIndex;
         }
@@ -1753,6 +1866,7 @@
                 if (object) { disposeHierarchy(object); scene.remove(object); }
             }
             spiralMesh = spiralLine = endCapMesh = yearLabelsGroup = monthLabelsGroup = null;
+            provisionalTip = null;
             tempGridGroup = tempLabelGroup = tempVerticalGroup = null;
             yearIndicatorMesh.visible = false;
             currentDataText = '';
@@ -1797,6 +1911,7 @@
             startYear = processedData[0].year;
             const lastEntry = processedData[processedData.length - 1];
             endYear = lastEntry.year;
+            provisionalTip = lastEntry.provisional ?? null;
 
             document.getElementById('timelineStart').innerText = startYear;
             document.getElementById('timelineEnd').innerText = endYear;
@@ -1807,12 +1922,13 @@
             }));
             // Normalize display radii, leaving values and labeled reference ticks in their source units.
             datasetRadiusScale = CONFIG.outerRadius / getUnscaledSpiralRadius(getOuterRingValue(currentMaxAnomaly));
-            seasonalColorModel = createSeasonalColorModel(rawData);
+            seasonalColorModel = isDaily() ? null : createSeasonalColorModel(rawData);
             visualizationDatasetKey = currentDatasetKey;
             createSpiral(processedData);
-            generatedGeometryData?.forEach(point => {
+            if (seasonalColorModel) generatedGeometryData?.forEach(point => {
                 point.seasonalAnomaly = point.spiralMissing ? null : seasonalColorModel.anomalyAt(point.decimalYear);
-                point.yearlyAnomaly = point.spiralMissing ? null : seasonalColorModel.yearlyAnomalyAt(point.decimalYear);
+                const year = provisionalTip && point === generatedGeometryData.at(-1) ? endYear : point.decimalYear;
+                point.yearlyAnomaly = point.spiralMissing ? null : seasonalColorModel.yearlyAnomalyAt(year);
             });
             const ringValue = getOuterRingValue(currentMaxAnomaly);
             createMonthRing(getSpiralRadius(ringValue) + CONFIG.monthLabelOffset);
@@ -1872,7 +1988,8 @@
                 mesh.rotation.x = -Math.PI / 2;
                 mesh.position.y = -2.0;
                 mesh.layoutSource = mesh.position.clone();
-                mesh.layoutTarget = new THREE.Vector3(monthlyLayout.width * ((index + 0.5) / 12 - 0.5), -2, monthlyLayout.monthZ);
+                const graphPhase = (index + (usesMonthEndLabels() ? 1 : 0.5)) / 12;
+                mesh.layoutTarget = new THREE.Vector3(monthlyLayout.width * (graphPhase - 0.5), -2, monthlyLayout.monthZ);
                 mesh.layoutPhase = index / 12;
                 mesh.textWidth = ctx.measureText(month).width / canvas.width * 6;
                 
@@ -2095,6 +2212,7 @@
             const opacityFade = Math.min(1, Math.max(0, polarAngle / OPACITY_FADE_THRESHOLD));
             const yearLabelRadius = getYearLabelRadius();
 
+
             data.forEach((entry) => {
                 const sampleCount = Math.max(1, entry.anomalies.length);
                 entry.anomalies.forEach((anomaly, sampleIdx) => {
@@ -2132,13 +2250,18 @@
 
             const radii = [...rawMetaData.map(point => getSpiralRadius(point.anomaly)), ...getReferenceValues().map(getSpiralRadius)];
             monthlyLayout = graphLayout(Math.min(...radii), Math.max(...radii));
+            const daily = isDaily();
+            const tubeRadius = daily ? 0 : CONFIG.tubeRadius;
+            // Daily observations already have dense sampling; keep only one vertex per line point.
+            const radialSegments = getSpiralRadialSegments();
             const buffers = spiralGeometry.createSpiralBuffers(rawPoints, rawColors, rawMetaData, {
-                smooth: document.getElementById('smoothSpiralToggle').checked,
+                smooth: !daily && document.getElementById('smoothSpiralToggle').checked,
                 preserveMonthlyGaps: getActiveDataset().preserveMonthlyGaps,
                 pointAt: (decimalYear, anomaly) => createSpiralPoint(decimalYear, anomaly, startYearData),
                 layout: monthlyLayout, originYear: startYearData, heightPerYear: CONFIG.heightPerYear,
-                radiusAtValue: getSpiralRadius, tubeRadius: CONFIG.tubeRadius, radialSegments: CONFIG.radialSegments,
-                samplesPerMonth: CONFIG.curveSegments
+                radiusAtValue: getSpiralRadius, tubeRadius, radialSegments,
+                samplesPerMonth: CONFIG.curveSegments,
+                graphPhaseOffset: usesMonthEndLabels() ? 1 / 12 : 0
             });
             const { geometry, lineGeometry } = buffers;
             generatedGeometryData = buffers.data;
@@ -2155,13 +2278,25 @@
                 roughness: 0.3,
                 metalness: 0.0, 
             });
+            if (geometry.hasAttribute('capMask')) {
+                // Shade the ends separately without adding a draw call for every year strip.
+                material.onBeforeCompile = shader => {
+                    shader.vertexShader = shader.vertexShader
+                        .replace('#include <common>', '#include <common>\nattribute float capMask;\nvarying float vTubeCap;')
+                        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTubeCap = capMask;');
+                    shader.fragmentShader = shader.fragmentShader
+                        .replace('#include <common>', '#include <common>\nvarying float vTubeCap;')
+                        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+                            roughnessFactor = mix(roughnessFactor, 1.0, vTubeCap);
+                            diffuseColor.rgb *= mix(1.0, ${TUBE_CAP_DIFFUSE}, vTubeCap);`);
+                };
+            }
 
             spiralMesh = new THREE.Mesh(geometry, material);
-            spiralMesh.visible = CONFIG.tubeRadius > 0;
+            spiralMesh.visible = tubeRadius > 0;
             scene.add(spiralMesh);
-            if (CONFIG.tubeRadius === 0) {
-                spiralLine = createSpiralLine(lineGeometry, DEFAULT_TUBE_RADIUS * 2
-                    * document.getElementById('thicknessSlider').valueAsNumber);
+            if (tubeRadius === 0) {
+                spiralLine = createSpiralLine(lineGeometry, getLineWidth());
                 scene.add(spiralLine);
             }
 
@@ -2172,7 +2307,7 @@
             });
             
             // Moving End Cap (Lid) - Separate Mesh for Animation
-            const endCapGeo = new THREE.CircleGeometry(CONFIG.tubeRadius, CONFIG.radialSegments);
+            const endCapGeo = new THREE.CircleGeometry(tubeRadius, radialSegments);
             const endCapMat = new THREE.MeshStandardMaterial({
                 roughness: 0.3,
                 metalness: 0.0,
@@ -2183,6 +2318,7 @@
             endCapMesh = new THREE.Mesh(endCapGeo, endCapMat);
             endCapMesh.visible = visible;
             scene.add(endCapMesh);
+
 
             setSpiralTargetY(spiralHeight / 2);
             
@@ -2274,15 +2410,16 @@
 
             // Snap to full rings to prevent spikes
             // Each segment (ring to ring) uses 6 * radial indices
-            const stride = CONFIG.radialSegments * 6;
+            const radialSegments = getSpiralRadialSegments();
+            const stride = radialSegments * 6;
             const snappedIndex = Math.floor(animationIndex / stride) * stride;
             if (spiralLine) spiralLine.centerGeometry.setDrawRange(0, snappedIndex / stride * 2);
-            const startCapIndices = CONFIG.radialSegments * 3;
+            const startCapIndices = radialSegments * 3;
             
             const complete = animationIndex >= totalIndices;
             const geometry = spiralMesh.geometry;
             geometry.setDrawRange(0, complete ? Infinity : startCapIndices + snappedIndex);
-            updateSpiralHighlight(geometry, CONFIG.radialSegments, complete ? -1 : snappedIndex / stride,
+            updateSpiralHighlight(geometry, radialSegments, complete ? -1 : snappedIndex / stride,
                 4 * pointsPerObservation);
             
             if (complete) {
@@ -2293,7 +2430,7 @@
                 const data = generatedGeometryData[ptIndex];
                 
                 if (data) {
-                    endCapMesh.visible = CONFIG.tubeRadius > 0 && !data.missing;
+                    endCapMesh.visible = spiralMesh.visible && !data.missing;
                     endCapMesh.position.copy(data.point);
                     endCapMesh.material.color.setHex(0xffffff); // Highlight tip white
                     
@@ -2303,11 +2440,11 @@
                     const prev = generatedGeometryData[ptIndex - 1];
                     if (next && !next.missing && (layoutMix === 0 || next.stripYear === data.stripYear)
                         && (!getActiveDataset().preserveMonthlyGaps
-                        || next.decimalYear - data.decimalYear <= 1 / 12 + 1e-6)) {
+                        || areAdjacentMonths(data.decimalYear, next.decimalYear))) {
                         targetPoint = next.point;
                     } else if (prev && !prev.missing && (layoutMix === 0 || prev.stripYear === data.stripYear)
                         && (!getActiveDataset().preserveMonthlyGaps
-                        || data.decimalYear - prev.decimalYear <= 1 / 12 + 1e-6)) {
+                        || areAdjacentMonths(prev.decimalYear, data.decimalYear))) {
                         // Extrapolate from the current run, including at a data gap.
                         endCapDirection.subVectors(data.point, prev.point);
                         targetPoint = endCapTarget.copy(data.point).add(endCapDirection);
@@ -2335,7 +2472,7 @@
                 ? now + frameInterval : nextPlaybackFrameAt + frameInterval;
             const wasAtStart = animationIndex <= 0.5;
 
-            animationIndex = getAdjacentTimelineStop(1, monthsPerFrame);
+            animationIndex = getAdjacentTimelineStop(1, getPlaybackRate());
             if (wasAtStart && animationIndex > 0.5) updatePlaybackButtonAvailability();
             
             if (animationIndex >= totalIndices) {
