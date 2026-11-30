@@ -46,7 +46,9 @@ test('service worker caches the retained datasets and clears the previous app ca
         await completion;
     };
     await dispatch('install');
-    assert.equal(requests.filter(url => url.startsWith(origin + 'data/')).length, 12);
+    assert.equal(requests.filter(url => url.startsWith(origin + 'data/')).length, 14);
+    assert(requests.includes(origin + 'data/NH.Ts+dSST.txt'));
+    assert(requests.includes(origin + 'data/SH.Ts+dSST.txt'));
     assert(requests.includes(origin + 'data/country-temperature/catalog.json'));
     assert(!requests.some(url => /data\/country-temperature\/[A-Z]{2}\.json$/.test(url)), 'Country records are cached on demand');
     assert(requests.includes(origin + 'data/piomas-monthly.txt'));

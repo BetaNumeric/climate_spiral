@@ -35,7 +35,7 @@ const seaIce = {
     fromSpiralValue: spiralValueToSeaIceExtent,
 };
 const displays = {
-    temperature, ocean: temperature, land: temperature,
+    temperature, temperaturenorth: temperature, temperaturesouth: temperature, ocean: temperature, land: temperature,
     era5: { ...temperature, caption: `Anomaly vs ${ERA5_BASELINE}` },
     era5daily: { ...temperature, caption: `Daily anomaly vs ${ERA5_BASELINE}` },
     arctic: seaIce, antarctic: seaIce,

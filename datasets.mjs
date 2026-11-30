@@ -12,6 +12,24 @@ import { fetchSeaIceData, parseSeaIceData } from './sea-ice-data.mjs';
 import { SEA_ICE_VOLUME_DATA_URL, parseSeaIceVolumeData } from './sea-ice-volume-data.mjs';
 import { OCEAN_PH_SOURCE_URL, parseOceanPhData } from './ocean-ph-data.mjs';
 
+const gistempSource = 'https://data.giss.nasa.gov/gistemp/';
+const gistemp = {
+    id: 'temperature', title: 'Global Temperature', metricLabel: 'Anomaly',
+    localPath: 'data/GLB.Ts+dSST.txt', remoteUrl: `${gistempSource}tabledata_v4/GLB.Ts+dSST.txt`,
+    sourceLabel: 'NASA GISS', sourceHref: gistempSource, supportsInterpolation: true, parse: parseGISSData,
+    description: 'Global surface temperature anomalies combining land air and ocean surface temperatures, relative to 1951-1980.'
+};
+
+function gistempHemisphere(id, region, hemisphere) {
+    return {
+        ...gistemp, id, title: `${hemisphere} Hemisphere Temperature`, metricLabel: `${hemisphere} Hemisphere Anomaly`,
+        variantOf: 'temperature', snapshotOnly: true,
+        localPath: `data/${region}.Ts+dSST.txt`, remoteUrl: `${gistempSource}tabledata_v4/${region}.Ts+dSST.txt`,
+        sourceHref: `${gistempSource}data_v4.html`, parse: text => parseGISSData(text, region),
+        description: `${hemisphere} Hemisphere surface temperature anomalies combining land air and ocean surface temperatures, relative to 1951-1980.`
+    };
+}
+
 const era5 = {
     id: 'era5', title: 'Global Air Temperature', metricLabel: 'Air Temperature Anomaly',
     localPath: 'data/era5-temperature.json', snapshotOnly: true,
@@ -35,18 +53,9 @@ export const DATASET_CONFIG = {
         },
         description: 'Monthly temperature anomalies relative to the local 1951-1980 average for each calendar month. ERA5-Land reanalysis estimates at approximately 11 km resolution, provided by Open-Meteo. Location search: GeoNames. Data: CC BY 4.0.'
     },
-    temperature: {
-        id: "temperature",
-        title: "Global Temperature",
-        metricLabel: "Anomaly",
-        localPath: "data/GLB.Ts+dSST.txt",
-        remoteUrl: "https://data.giss.nasa.gov/gistemp/tabledata_v4/GLB.Ts+dSST.txt",
-        sourceLabel: "NASA GISS",
-        sourceHref: "https://data.giss.nasa.gov/gistemp/",
-        supportsInterpolation: true,
-        parse: parseGISSData,
-        description: "Global surface temperature anomalies combining land air and ocean surface temperatures, relative to 1951-1980."
-    },
+    temperature: gistemp,
+    temperaturenorth: gistempHemisphere('temperaturenorth', 'NH', 'Northern'),
+    temperaturesouth: gistempHemisphere('temperaturesouth', 'SH', 'Southern'),
     era5,
     era5daily: {
         ...era5, id: 'era5daily', variantOf: 'era5', cadence: 'daily',

@@ -48,7 +48,7 @@ The shared `CONFIG.sceneScale` setting in [`index.html`](../index.html) controls
 
 The [Update climate data](../.github/workflows/update-climate-data.yml) workflow checks eight bundled datasets daily at 07:23 UTC and can be started manually. It installs dependencies, runs the tests, and commits only when snapshots change. The service worker caches the active data and parsers for offline use and checks local data files over the network when online.
 
-[Update GISTEMP](../.github/workflows/update-gistemp.yml) checks just the NASA monthly table daily at 17:19 UTC and supports **Run workflow**. It checks out only the updater and snapshot, installs no dependencies, validates the table, and commits only when the file changes. Historical revisions are accepted; a failed download or lost month leaves the last good snapshot in place. The check does not generate daily observations. It publishes to the repository; [branch-based Pages deployments](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site#troubleshooting-publishing-from-a-branch) still need a separate deployment to serve the new file.
+[Update GISTEMP](../.github/workflows/update-gistemp.yml) checks NASA's global, northern, and southern monthly tables daily at 17:19 UTC and supports **Run workflow**. It checks out only the relevant files, installs no dependencies, validates each table against its expected region and previous coverage, and commits only when a file changes. Historical revisions are accepted; a failed download or lost month leaves the last good snapshots in place. The check does not generate daily observations. It publishes to the repository; [branch-based Pages deployments](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site#troubleshooting-publishing-from-a-branch) still need a separate deployment to serve the new files.
 
 Local Temperature's reanalysis source is fetched on demand in the browser, separately from these workflows. `local-temperature-data.mjs` handles geocoding, daily-to-monthly aggregation, baseline validation, and incremental updates; `local-temperature-ui.mjs` handles search, source, station/country selection, and cancellation. IndexedDB (`climate-spiral-local`, store `locations`) holds reanalysis snapshots, station/country catalogs and selected records, and location/source preferences. Completed reanalysis download batches survive cancellation or API limits. If persistent storage is unavailable, a session cache is used instead. Clearing site storage removes saved locations. Exact country names and codes are resolved from the bundled catalog; other queries use Open-Meteo's geocoding API.
 
@@ -64,7 +64,7 @@ To run an updater locally:
 
 | Dataset | Command |
 | --- | --- |
-| Global temperature (GISTEMP) | Download the [NASA table](https://data.giss.nasa.gov/gistemp/tabledata_v4/GLB.Ts+dSST.txt), then run `node scripts/update-gistemp-data.mjs <downloaded-file>` |
+| GISTEMP (global and hemispheres) | Download a [NASA monthly TXT table](https://data.giss.nasa.gov/gistemp/data_v4.html), then run `node scripts/update-gistemp-data.mjs <downloaded-file> [GLB\|NH\|SH]`. Omit the region for the global table. |
 | Ocean temperature | `node scripts/update-ocean-data.mjs` |
 | Land temperature | `node scripts/update-land-data.mjs` |
 | Arctic and Antarctic sea ice extent | `node scripts/update-sea-ice-data.mjs` |

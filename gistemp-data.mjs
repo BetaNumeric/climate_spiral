@@ -1,9 +1,19 @@
-export function parseGISSData(text) {
+const regionNames = { GLB: 'GLOBAL', NH: 'N.HEMISPH.', SH: 'S.HEMISPH.' };
+const tableUnits = 'Land-Ocean Temperature Index in 0.01 degrees Celsius';
+
+export function isGistempTable(text, region) {
+    const header = text.trimStart().split('\n', 1)[0].trim().replace(/\s+/g, ' ');
+    return Object.hasOwn(regionNames, region) && header === `${regionNames[region]} ${tableUnits} base period: 1951-1980`;
+}
+
+export function parseGISSData(text, region) {
+    if (region && !isGistempTable(text, region)) return [];
     const lines = text.trim().split('\n');
     const data = [];
     const yearRegex = /^\s*(\d{4})/;
-    let scaleFactor = 1.0;
-    let checkedScale = false;
+    const nativeUnits = lines[0].includes(tableUnits);
+    let scaleFactor = nativeUnits ? 0.01 : 1;
+    let checkedScale = nativeUnits;
 
     lines.forEach(line => {
         if (yearRegex.test(line)) {

@@ -4,7 +4,7 @@ The spiral shows monthly measurements and model estimates. One turn represents a
 
 | Dataset | Source | Local snapshot | Measurement |
 | --- | --- | --- | --- |
-| Global Temperature | [NASA GISTEMP v4](https://data.giss.nasa.gov/gistemp/), [monthly table](https://data.giss.nasa.gov/gistemp/tabledata_v4/GLB.Ts+dSST.txt) | [`GLB.Ts+dSST.txt`](../data/GLB.Ts+dSST.txt) | Combined land and ocean temperature anomaly, °C relative to 1951-1980 |
+| Global Temperature | [NASA GISTEMP v4 monthly tables](https://data.giss.nasa.gov/gistemp/data_v4.html) | [`Global`](../data/GLB.Ts+dSST.txt), [`North`](../data/NH.Ts+dSST.txt), [`South`](../data/SH.Ts+dSST.txt) | Combined land and ocean temperature anomaly, °C relative to 1951-1980 |
 | Global Air Temperature | [Copernicus Climate Pulse](https://pulse.climate.copernicus.eu/) | [`era5-temperature.json`](../data/era5-temperature.json) | Global 2 m air temperature anomaly relative to 1991-2020, with a provisional tip |
 | Local Temperature | [Open-Meteo / ERA5-Land](https://open-meteo.com/en/docs/historical-weather-api) or [NOAA GHCN-Monthly v4](https://www.ncei.noaa.gov/products/land-based-station/global-historical-climatology-network-monthly) | On-device browser storage; [station catalog](../data/weather-stations/catalog.json) | Local monthly mean temperature or anomaly, °C; anomaly reference is each calendar month's 1951-1980 average |
 | Ocean Temperature | [NOAA Climate at a Glance](https://www.ncei.noaa.gov/access/monitoring/climate-at-a-glance/global/time-series) | [`ocean-temperature.json`](../data/ocean-temperature.json) | Sea surface temperature anomaly, °C rebased to 1951-1980 |
@@ -30,6 +30,8 @@ Only coloring changes. Radius, reference guides, and the main monthly readout re
 ## Temperature
 
 NASA's combined temperature series starts in 1880. The separate NOAA land and ocean series start in 1850 and are anomalies, not absolute temperatures or ocean heat content. NOAA publishes them relative to 1901-2000. The app subtracts each series' own 1951-1980 mean for each calendar month, placing them on the same reference period and Celsius scale as GISTEMP. This preserves changes within each calendar month's series; it does not make the datasets' coverage or methods identical. The combined series is NASA GISTEMP, not an average of the displayed NOAA land and ocean series.
+
+Under **Global Temperature**, **North** and **South** show NASA's own Northern and Southern Hemisphere means. All three GISTEMP series are monthly since 1880 and use the corresponding region's 1951-1980 climatology. They are anomalies, so **North** and **South** compare changes from each hemisphere's own baseline, not absolute temperatures between hemispheres.
 
 The original NOAA values and metadata remain in the local JSON snapshots. Incomplete reference periods and unexpected source metadata are rejected rather than silently changing the baseline.
 

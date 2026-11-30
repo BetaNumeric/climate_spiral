@@ -85,7 +85,12 @@
             <div class="settings-dataset">
                 <label for="datasetSelect">Dataset</label>
                 <select id="datasetSelect"></select>
-                <div id="era5Cadence" class="layout-modes" role="radiogroup" aria-label="ERA5 resolution" hidden>
+                <div id="gistempRegion" class="layout-modes" data-dataset-variants="temperature" role="radiogroup" aria-label="Global Temperature region" hidden>
+                    <label><input type="radio" name="gistempRegion" value="temperature" checked><span>Global</span></label>
+                    <label><input type="radio" name="gistempRegion" value="temperaturenorth" aria-label="Northern Hemisphere"><span>North</span></label>
+                    <label><input type="radio" name="gistempRegion" value="temperaturesouth" aria-label="Southern Hemisphere"><span>South</span></label>
+                </div>
+                <div id="era5Cadence" class="layout-modes" data-dataset-variants="era5" role="radiogroup" aria-label="ERA5 resolution" hidden>
                     <label><input type="radio" name="era5Cadence" value="era5" checked><span>Monthly</span></label>
                     <label><input type="radio" name="era5Cadence" value="era5daily"><span>Daily</span></label>
                 </div>
@@ -920,10 +925,10 @@
                 sourceLink.innerText = dataset.sourceLabel;
             }
             datasetSelect.value = dataset.variantOf ?? currentDatasetKey;
-            document.getElementById('era5Cadence').hidden = datasetSelect.value !== 'era5';
-            document.querySelectorAll('input[name="era5Cadence"]').forEach(input => {
-                input.checked = input.value === currentDatasetKey;
-            });
+            for (const group of document.querySelectorAll('[data-dataset-variants]')) {
+                group.hidden = group.dataset.datasetVariants !== datasetSelect.value;
+                group.querySelectorAll('input').forEach(input => { input.checked = input.value === currentDatasetKey; });
+            }
             const daily = isDaily();
             const speedSlider = document.getElementById('speedSlider');
             speedSlider.max = daily ? 120 : 12;
@@ -1522,7 +1527,7 @@
                 datasetLoader.loadBundled();
             }
             datasetSelect.addEventListener('change', event => switchDataset(event.target.value));
-            document.querySelectorAll('input[name="era5Cadence"]').forEach(input => {
+            document.querySelectorAll('[data-dataset-variants] input').forEach(input => {
                 input.addEventListener('change', () => { if (input.checked) switchDataset(input.value); });
             });
             

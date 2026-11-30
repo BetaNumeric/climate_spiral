@@ -25,7 +25,7 @@ https://github.com/user-attachments/assets/8af3f108-87c0-43ef-9cb5-9549961e57a9
 
 | Dataset | Monthly measurement | Source | Starts |
 | --- | --- | --- | --- |
-| Global Temperature | Combined land and ocean temperature anomaly, °C | [NASA GISTEMP](https://data.giss.nasa.gov/gistemp/) | 1880 |
+| Global Temperature | Combined land and ocean temperature anomaly, °C (global, North, or South) | [NASA GISTEMP](https://data.giss.nasa.gov/gistemp/data_v4.html) | 1880 |
 | Global Air Temperature | Surface air temperature anomaly, °C; monthly with a provisional tip, or daily | [Copernicus Climate Pulse](https://pulse.climate.copernicus.eu/) | 1940 |
 | Local Temperature | Monthly mean temperature or anomaly for a location, station, or country, °C | [Open-Meteo](https://open-meteo.com/en/docs/historical-weather-api), [NOAA GHCN-Monthly](https://www.ncei.noaa.gov/products/land-based-station/global-historical-climatology-network-monthly), [CRU-CY](https://crudata.uea.ac.uk/cru/data/hrg/) | 1950 / station-dependent / 1901 |
 | Ocean Temperature | Sea surface temperature anomaly, °C | [NOAA NCEI](https://www.ncei.noaa.gov/access/monitoring/climate-at-a-glance/global/time-series) | 1850 |

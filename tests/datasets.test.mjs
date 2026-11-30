@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { DATASET_CONFIG, getDatasetByKey, getDatasetPresentation, hasUsableData, parseDatasetData } from '../datasets.mjs';
-import { parseGISSData } from '../gistemp-data.mjs';
+import { isGistempTable, parseGISSData } from '../gistemp-data.mjs';
 import { parseEra5Data, parseEra5DailyData } from '../era5-data.mjs';
 import { parseCO2MonthlyData } from '../co2-data.mjs';
 import { parseTemperatureData, getTemperatureDataUrl } from '../temperature-data.mjs';
@@ -18,11 +18,12 @@ import { parseOceanPhData } from '../ocean-ph-data.mjs';
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
 test('dataset order and capabilities stay consistent with the selector', () => {
-    assert.deepEqual(Object.keys(DATASET_CONFIG), ['local', 'temperature', 'era5', 'era5daily', 'ocean', 'land', 'arctic',
+    assert.deepEqual(Object.keys(DATASET_CONFIG), ['local', 'temperature', 'temperaturenorth', 'temperaturesouth',
+        'era5', 'era5daily', 'ocean', 'land', 'arctic',
         'antarctic', 'arcticvolume', 'sealevel', 'oceanph', 'co2', 'methane']);
     for (const [key, dataset] of Object.entries(DATASET_CONFIG)) {
         assert.equal(dataset.id, key);
-        assert.equal(dataset.supportsInterpolation, key === 'temperature');
+        assert.equal(dataset.supportsInterpolation, key === 'temperature' || dataset.variantOf === 'temperature');
         assert.equal(Boolean(dataset.preserveMonthlyGaps),
             ['local', 'era5', 'era5daily', 'arctic', 'antarctic', 'arcticvolume', 'sealevel', 'oceanph', 'methane'].includes(key));
         assert.equal(typeof dataset.parse, 'function');
@@ -41,6 +42,8 @@ test('NOAA remote URLs are computed when requested, not at module import', () =>
 
 const parsers = {
     temperature: parseGISSData,
+    temperaturenorth: parseGISSData,
+    temperaturesouth: parseGISSData,
     era5: parseEra5Data,
     era5daily: parseEra5DailyData,
     ocean: text => parseTemperatureData(text, 'ocean'),
@@ -61,6 +64,29 @@ for (const [key, parse] of Object.entries(parsers)) {
         assert.deepEqual(data, parse(text));
     });
 }
+
+test('GISTEMP hemisphere variants use their own records and native hundredths even when January starts at zero', async () => {
+    const north = DATASET_CONFIG.temperaturenorth, south = DATASET_CONFIG.temperaturesouth;
+    assert.equal(north.variantOf, 'temperature');
+    assert.equal(south.variantOf, 'temperature');
+    assert(north.snapshotOnly && south.snapshotOnly);
+    const n = await read(north.localPath), s = await read(south.localPath);
+    assert(isGistempTable(n, 'NH'));
+    assert(isGistempTable(s, 'SH'));
+    for (const [text, key] of [[n, north.id], [s, south.id]]) {
+        const data = parseDatasetData(text, key);
+        assert.equal(data[0].year, 1880);
+        const row = text.match(/^1880\s+.*$/m)[0].split(/\s+/);
+        assert.deepEqual(data[0].anomalies, row.slice(1, 13).map(value => Number(value) * 0.01));
+        assert(data.at(-1).year >= 2026);
+        assert(data.flatMap(entry => entry.anomalies).every(value => Math.abs(value) < 4));
+    }
+    assert.deepEqual(parseDatasetData(s, north.id), []);
+    assert.deepEqual(parseDatasetData(n, south.id), []);
+    const fixture = 'S.HEMISPH. Land-Ocean Temperature Index in 0.01 degrees Celsius base period: 1951-1980\n1880 0 3';
+    assert.deepEqual(parseDatasetData(fixture, south.id)[0].anomalies, [0, 0.03]);
+    assert.deepEqual(parseGISSData('1880 -0.2 0.3')[0].anomalies, [-0.2, 0.3]);
+});
 
 test('local snapshots select the correct parser for reanalysis, stations and countries', async () => {
     for (const [directory, parse, pick] of [

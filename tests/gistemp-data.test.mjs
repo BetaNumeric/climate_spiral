@@ -21,9 +21,10 @@ test('GISTEMP updater preserves an unchanged snapshot, accepts revisions, and re
         const snapshot = path.join(directory, 'data/GLB.Ts+dSST.txt');
         const download = path.join(directory, 'download.txt');
         await copyFile(new URL('../scripts/update-gistemp-data.mjs', import.meta.url), updater);
-        const run = async candidate => {
+        await copyFile(new URL('../gistemp-data.mjs', import.meta.url), path.join(directory, 'gistemp-data.mjs'));
+        const run = async (candidate, ...args) => {
             await writeFile(download, candidate);
-            return spawnSync(process.execPath, [updater, download], { encoding: 'utf8' });
+            return spawnSync(process.execPath, [updater, download, ...args], { encoding: 'utf8' });
         };
 
         const original = table().replaceAll('\n', '\r\n');
@@ -42,6 +43,18 @@ test('GISTEMP updater preserves an unchanged snapshot, accepts revisions, and re
         for (const invalid of [table(), table(1882), table(1881, [-10, '***', 3]), '<html>Unavailable</html>']) {
             const result = await run(invalid);
             assert.equal(result.status, 1, result.stderr);
+            assert.equal(await readFile(snapshot, 'utf8'), updated);
+        }
+        for (const [region, heading] of [['NH', 'N.HEMISPH.'], ['SH', 'S.HEMISPH.']]) {
+            const regionalSnapshot = path.join(directory, `data/${region}.Ts+dSST.txt`);
+            const previousRegion = table().replace('GLOBAL', heading);
+            await writeFile(regionalSnapshot, previousRegion);
+            assert.equal((await run(updated, region)).status, 1, 'Do not overwrite a hemisphere with the global table');
+            assert.equal(await readFile(regionalSnapshot, 'utf8'), previousRegion);
+            const newRegion = updated.replace('GLOBAL', heading);
+            const result = await run(newRegion, region);
+            assert.equal(result.status, 0, result.stderr);
+            assert.equal(await readFile(regionalSnapshot, 'utf8'), newRegion);
             assert.equal(await readFile(snapshot, 'utf8'), updated);
         }
     } finally {
