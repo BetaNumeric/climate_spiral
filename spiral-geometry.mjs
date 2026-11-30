@@ -275,6 +275,7 @@ export function createSpiralGeometry(THREE) {
 
     function morphGeometry(geometry, bend, { layout, frame, height }) {
         const morph = geometry.layoutMorph;
+        morph.spacingOffset = 0;
         const position = geometry.attributes.position;
         if (bend === 0 || bend === 1) {
             position.array.set(bend === 0 ? morph.source : morph.target);
@@ -315,6 +316,23 @@ export function createSpiralGeometry(THREE) {
             geometry.boundingSphere.center.set(0, height / 2, 0);
             geometry.boundingSphere.radius = Math.hypot(layout.width + 2 * layout.maxRadius, height / 2 + 4);
         }
+    }
+
+    function previewYearSpacing(geometry, spacing) {
+        const morph = geometry.layoutMorph;
+        const offset = spacing - morph.builtSpacing;
+        const delta = offset - morph.spacingOffset;
+        if (!delta) return 0;
+        const position = geometry.attributes.position;
+        // Translate whole cross-sections so even zero spacing keeps the tube thickness.
+        for (const group of morph.groups) {
+            const y = group.yearOffset * delta;
+            for (let i = group.start + 1; i < group.end; i += 3) position.array[i] += y;
+        }
+        position.needsUpdate = true;
+        geometry.computeBoundingSphere();
+        morph.spacingOffset = offset;
+        return delta;
     }
 
     function morphPoint(source, target, phase, bend, result, { layout, frame }) {
@@ -412,12 +430,18 @@ export function createSpiralGeometry(THREE) {
 
         const geometry = createDataTubeGeometry(finalPoints, finalColors, tubeRadius, radialSegments,
             spiralMetadata, false, capRings);
-        prepareLayoutMorph(geometry, graphGeometry, vertex => {
+        const sampleAtVertex = vertex => {
             const capOffset = vertex - count * radialSegments;
-            const point = capOffset < 0 ? Math.floor(vertex / radialSegments)
+            return capOffset < 0 ? Math.floor(vertex / radialSegments)
                 : capOffset === 0 ? 0 : capOffset === 1 ? count - 1 : capRings[Math.floor((capOffset - 2) / radialSegments)];
-            return graphData.samples[point].phase;
-        }, { layout, radialSegments });
+        };
+        prepareLayoutMorph(geometry, graphGeometry, vertex => graphData.samples[sampleAtVertex(vertex)].phase,
+            { layout, radialSegments });
+        geometry.layoutMorph.builtSpacing = heightPerYear;
+        geometry.layoutMorph.spacingOffset = 0;
+        for (const group of geometry.layoutMorph.groups) {
+            group.yearOffset = finalMetaData[sampleAtVertex(group.start / 3)].decimalYear - originYear;
+        }
         graphGeometry.dispose();
 
         const data = finalPoints.map((p, i) => ({
@@ -441,5 +465,5 @@ export function createSpiralGeometry(THREE) {
         return { geometry, lineGeometry, data, totalIndices, timelineStops, pointsPerObservation };
     }
 
-    return { createDataTubeGeometry, createSpiralBuffers, prepareLayoutMorph, morphGeometry, morphPoint };
+    return { createDataTubeGeometry, createSpiralBuffers, prepareLayoutMorph, morphGeometry, morphPoint, previewYearSpacing };
 }

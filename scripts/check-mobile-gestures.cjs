@@ -12,7 +12,9 @@ window.gestureTest = {
   prepare() {
     // A smaller real scene keeps native touch timing reliable under software rendering.
     document.getElementById('smoothSpiralToggle').checked = false;
-    updateDataVisualization(parseDatasetData(currentDataText, currentDatasetKey).slice(-40));
+    const rows = currentDataText.split(/\\r?\\n/);
+    currentDataText = [rows[0], ...rows.filter(row => /^\\s*\\d{4}\\s/.test(row)).slice(-40)].join('\\n');
+    updateDataVisualization();
     renderer.setPixelRatio(0.5);
     renderer.setSize(window.innerWidth, window.innerHeight);
     if (isAnimating) toggleAnimation();
@@ -25,6 +27,7 @@ window.gestureTest = {
   state: () => ({ mix: layoutMix, moving: Boolean(layoutTransition),
     cameraMoving: cameraController.isAnimating, previewing: videoController.isPreviewing,
     zoom: activeCamera.zoom, polar: controls.getPolarAngle(), azimuth: controls.getAzimuthalAngle(),
+    spacing: CONFIG.heightPerYear, mesh: spiralMesh.id, height: spiralHeight,
     position: activeCamera.position.toArray(), quaternion: activeCamera.quaternion.toArray(),
     enabled: controls.enabled, index: animationIndex, finite: spiralMesh.geometry.attributes.position.array.every(Number.isFinite) }),
   pixels() {
@@ -44,21 +47,23 @@ const nearArray = (actual, expected, label) => {
   actual.forEach((value, index) => assert.ok(Math.abs(value - expected[index]) < 1e-8, label));
 };
 
-function touchPoints(viewport, count, scale = 1, offsetX = 0) {
-  const x = viewport.width / 2 + offsetX, y = viewport.height / 2;
-  return [[0, -50], [-50, 30], [50, 30]].slice(0, count).map(([dx, dy], i) => ({
+function touchPoints(viewport, count, scale = 1, axis) {
+  const x = viewport.width / 2, y = viewport.height / 2;
+  const offsets = axis === 'vertical' ? [[0, -55], [0, 55]] : axis === 'horizontal'
+    ? [[-50, 0], [50, 0]] : [[0, -50], [-50, 30], [50, 30]];
+  return offsets.slice(0, count).map(([dx, dy], i) => ({
     id: i + 1, x: x + dx * scale, y: y + dy * scale, radiusX: 4, radiusY: 4, force: 1
   }));
 }
 
-async function pinch(page, session, viewport, count, factor) {
+async function pinch(page, session, viewport, count, factor, axis) {
   const samples = [];
   for (let fingers = 1; fingers <= count; fingers++) {
-    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: touchPoints(viewport, fingers) });
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: touchPoints(viewport, fingers, 1, axis) });
   }
   for (let frame = 1; frame <= 6; frame++) {
     await session.send('Input.dispatchTouchEvent', { type: 'touchMove',
-      touchPoints: touchPoints(viewport, count, 1 + (factor - 1) * frame / 6) });
+      touchPoints: touchPoints(viewport, count, 1 + (factor - 1) * frame / 6, axis) });
     await page.waitForTimeout(20);
     samples.push(await state(page));
   }
@@ -81,7 +86,6 @@ async function doublePrimary(page, viewport, mobile) {
 async function doubleTwoFingerTap(page, session, viewport, reverse = false) {
   const points = touchPoints(viewport, 2);
   for (let tap = 0; tap < 2; tap++) {
-    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points.slice(0, 1) });
     await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points });
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [points[reverse ? 0 : 1]] });
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -190,12 +194,38 @@ async function cameraView(page, polar, azimuth = 0) {
         assert.equal((await state(page)).zoom, 1, 'Double-tap must still return to top from a tilted view');
         await doublePrimary(page, viewport, mobile);
         await cameraView(page, Math.PI / 2);
+        const front = await state(page);
+        const stretched = await pinch(page, session, viewport, 2, 1.6, 'vertical');
+        assert.ok(stretched.at(-1).spacing > front.spacing + 0.1);
+        assert.ok(stretched.at(-1).height > front.height);
+        assert.ok(stretched.every(sample => sample.mesh === front.mesh && sample.zoom === front.zoom));
+        await page.waitForFunction(id => gestureTest.state().mesh !== id, front.mesh);
+        const wideSpacing = (await state(page)).spacing;
+        assert.ok(await page.evaluate(() => gestureTest.pixels()) > 300);
+        await page.screenshot({ path: join(output, name + '-year-spacing.png') });
+        await pinch(page, session, viewport, 2, 1.35, 'horizontal');
+        assert.ok((await state(page)).zoom > front.zoom * 1.2, 'Horizontal pinch still zooms in side view');
+        assert.equal((await state(page)).spacing, wideSpacing);
+        await doublePrimary(page, viewport, mobile);
+        await page.waitForFunction(previous => {
+          const view = gestureTest.state();
+          return view.cameraMoving && view.spacing > 0.24 && view.spacing < previous;
+        }, wideSpacing);
+        await cameraView(page, 0);
+        assert.equal((await state(page)).spacing, 0.24);
+        assert.equal((await state(page)).index, front.index);
+
+        await pinch(page, session, viewport, 2, 1.35, 'vertical');
+        assert.ok((await state(page)).zoom > 1.2);
+        assert.equal((await state(page)).spacing, 0.24, 'Vertical pinch zooms from top');
         await doublePrimary(page, viewport, mobile);
         await cameraView(page, 0);
 
         for (const [index, azimuth] of [0, Math.PI / 2, Math.PI, -Math.PI / 2, 0].entries()) {
           await doubleTwoFingerTap(page, session, viewport, index % 2 === 0);
-          await cameraView(page, Math.PI / 2, azimuth);
+          await cameraView(page, Math.PI / 2, azimuth).catch(async error => {
+            throw new Error(`${name}: two-finger cycle ${index}, received ${JSON.stringify(await state(page))}`, { cause: error });
+          });
           assert.equal((await state(page)).index, before.index, 'Camera gestures must not change the data timeline');
         }
         assert.ok(await page.evaluate(() => gestureTest.pixels()) > 300);
@@ -236,8 +266,17 @@ async function cameraView(page, polar, azimuth = 0) {
         await page.click('#settingsBtn');
         await doublePrimary(page, viewport, mobile);
         await cameraView(page, Math.PI / 2);
+        const front = await state(page);
+        await page.keyboard.down('Shift');
+        await page.mouse.wheel(0, -120);
+        await page.keyboard.up('Shift');
+        await page.waitForFunction(previous => gestureTest.state().spacing > previous, front.spacing);
+        assert.equal((await state(page)).zoom, front.zoom);
+        await page.mouse.wheel(0, -120);
+        await page.waitForFunction(previous => gestureTest.state().zoom > previous, front.zoom);
         await doublePrimary(page, viewport, mobile);
         await cameraView(page, 0);
+        assert.equal((await state(page)).spacing, 0.24);
         await page.keyboard.press('3');
         await cameraView(page, Math.PI / 2, Math.PI / 2);
         await doublePrimary(page, viewport, mobile);

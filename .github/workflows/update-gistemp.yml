@@ -3,8 +3,10 @@ name: Update GISTEMP
 on:
   workflow_dispatch:
   schedule:
-    # Check after NASA's usual daytime release window.
+    # Daily safety net for delayed releases and historical revisions.
     - cron: '19 17 * * *'
+    # Extra checks consult NASA's live schedule before downloading tables.
+    - cron: '17 13-16 * * *'
 
 permissions:
   contents: write
@@ -24,12 +26,31 @@ jobs:
           sparse-checkout: |
             /gistemp-data.mjs
             /scripts/update-gistemp-data.mjs
+            /scripts/check_gistemp_release.py
             /data/GLB.Ts+dSST.txt
             /data/NH.Ts+dSST.txt
             /data/SH.Ts+dSST.txt
           sparse-checkout-cone-mode: false
 
+      - name: Check the release schedule
+        id: release
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          if [[ "$EVENT_NAME" != schedule || "$SCHEDULE" == '19 17 * * *' ]]; then
+            echo 'due=true' >> "$GITHUB_OUTPUT"
+          elif curl --fail --location --silent --show-error --retry 1 --max-time 15 \
+            'https://data.giss.nasa.gov/gistemp/release_dates.html' \
+            --output "$RUNNER_TEMP/gistemp-releases.html"; then
+            python3 scripts/check_gistemp_release.py "$RUNNER_TEMP/gistemp-releases.html" >> "$GITHUB_OUTPUT"
+          else
+            echo 'Schedule unavailable; checking data as a fallback.'
+            echo 'due=true' >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Check NASA for new GISTEMP tables
+        if: steps.release.outputs.due == 'true'
         run: |
           for region in GLB NH SH; do
             curl --fail --location --silent --show-error --retry 2 --retry-max-time 45 --max-time 15 \
@@ -39,6 +60,7 @@ jobs:
           done
 
       - name: Commit changed GISTEMP snapshots
+        if: steps.release.outputs.due == 'true'
         run: |
           git add -- 'data/GLB.Ts+dSST.txt' 'data/NH.Ts+dSST.txt' 'data/SH.Ts+dSST.txt'
           if git diff --cached --quiet; then

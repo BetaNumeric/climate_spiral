@@ -177,6 +177,43 @@ test('a zoomed top view resets its framing before the next gesture switches to f
     }
 });
 
+test('a rotated top view resets its rotation before switching to front', t => {
+    for (const perspective of [false, true]) {
+        const h = harness(t, perspective);
+        h.key('1'); h.finish();
+        const radius = h.angles().radius;
+        const defaultRotation = h.state.activeCamera.quaternion.clone();
+        for (const gesture of ['doubleClick', 'doubleTap']) {
+            for (const azimuth of [0.2, -0.2, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+                h.position(1e-6, azimuth, radius, 1);
+                h[gesture](); h.finish();
+                assertView(h, 0, 0);
+                assert.ok(h.state.activeCamera.quaternion.angleTo(defaultRotation) < 1e-6);
+                h[gesture](); h.finish();
+                assertView(h, Math.PI / 2, 0);
+            }
+        }
+    }
+});
+
+test('aligned top rotations tolerate rounding and full turns', t => {
+    const h = harness(t);
+    for (const azimuth of [0, 2 * Math.PI, -2 * Math.PI, 0.0001, -0.0001]) {
+        h.position(1e-6, azimuth, 200, 1);
+        h.doubleClick(); h.finish();
+        assertView(h, Math.PI / 2, 0);
+    }
+});
+
+test('a repeated gesture can switch to front while the top rotation reset is still running', t => {
+    const h = harness(t);
+    h.position(1e-6, Math.PI / 2, 200, 1);
+    h.doubleTap(); h.flush(); h.advance(100);
+    assert.ok(h.camera.isAnimating);
+    h.doubleClick(); h.finish();
+    assertView(h, Math.PI / 2, 0);
+});
+
 test('a second primary gesture reverses a top/front turn already in progress', t => {
     const h = harness(t);
     h.position(0, 0, 200, 1);

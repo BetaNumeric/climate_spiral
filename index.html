@@ -466,11 +466,12 @@
         // --- Configuration ---
         const spiralGeometry = createSpiralGeometry(THREE);
         const DEFAULT_TUBE_RADIUS = 0.12;
+        const DEFAULT_YEAR_SPACING = 0.24;
         const TUBE_CAP_DIFFUSE = 0.6;
         const CONFIG = {
             radiusBase: 10,       
             radiusScale: 5,       
-            heightPerYear: 0.24,
+            heightPerYear: DEFAULT_YEAR_SPACING,
             tubeRadius: DEFAULT_TUBE_RADIUS,
             radialSegments: 12,
             curveSegments: 12,
@@ -501,6 +502,8 @@
         let yearIndicatorMesh, yearIndicatorTexture, yearIndicatorContext;
         let lastDrawnYear = -1; 
         let spiralHeight = 0; 
+        let pendingYearSpacing = null;
+        let commitSpacingOnFrame = false;
         let currentMaxAnomaly = 0;
         let datasetRadiusScale = 1;
         let localControls, localSnapshot = null;
@@ -625,7 +628,20 @@
                 isBusy: () => videoController?.isBusy ?? false,
                 defaultDistance: DEFAULT_ORTHOGRAPHIC_DISTANCE,
                 onLayoutGesture: setChartLayout,
-                onViewChange: invalidateScene
+                onViewChange: invalidateScene,
+                yearSpacing: {
+                    adjust(delta) {
+                        pendingYearSpacing = clampYearSpacing((pendingYearSpacing ?? CONFIG.heightPerYear) + delta);
+                        requestSceneFrame();
+                    },
+                    beginReset() {
+                        applyPendingYearSpacing();
+                        const start = CONFIG.heightPerYear;
+                        return start === DEFAULT_YEAR_SPACING ? null : progress =>
+                            previewYearSpacing(THREE.MathUtils.lerp(start, DEFAULT_YEAR_SPACING, progress), false);
+                    },
+                    finish() { commitSpacingOnFrame = true; requestSceneFrame(); }
+                }
             });
             controls = cameraController.createControls(activeCamera, new THREE.Vector3());
             controls.addEventListener('change', requestSceneFrame);
@@ -1333,6 +1349,55 @@
             });
         }
 
+        function offsetSpiralYears() {
+            const delta = spiralGeometry.previewYearSpacing(spiralMesh.geometry, CONFIG.heightPerYear);
+            if (!delta) return;
+            generatedGeometryData.forEach(data => { data.point.y += (data.decimalYear - startYear) * delta; });
+        }
+
+        function clampYearSpacing(value) {
+            const slider = document.getElementById('spacingSlider');
+            return THREE.MathUtils.clamp(value, Number(slider.min), Number(slider.max));
+        }
+
+        function applyPendingYearSpacing() {
+            if (pendingYearSpacing === null) return;
+            previewYearSpacing(pendingYearSpacing);
+            pendingYearSpacing = null;
+        }
+
+        function previewYearSpacing(value, recenter = true) {
+            const slider = document.getElementById('spacingSlider');
+            const spacing = clampYearSpacing(value);
+            if (spacing === CONFIG.heightPerYear) return;
+            CONFIG.heightPerYear = spacing;
+            slider.value = spacing;
+            document.getElementById('spacingValue').textContent = slider.valueAsNumber.toFixed(2);
+            if (!spiralMesh) return;
+            const previousHeight = spiralHeight;
+            spiralHeight = (endYear - startYear + 1) * spacing;
+            if (recenter) {
+                const shift = (spiralHeight - previousHeight) / 2;
+                controls.target.y += shift;
+                activeCamera.position.y += shift;
+            }
+            offsetSpiralYears();
+            yearLabelsGroup?.children.forEach(label => { label.position.y = label.yearOffset * spacing; });
+            updateTemperatureVerticals(spiralHeight);
+            updateOrthographicFrustum();
+            updateSpiralVisuals();
+            updateTimelineState(animationIndex);
+        }
+
+        function commitYearSpacing() {
+            commitSpacingOnFrame = false;
+            previewYearSpacing(document.getElementById('spacingSlider').valueAsNumber);
+            if (!spiralMesh || visualizationDatasetKey !== currentDatasetKey
+                || spiralMesh.geometry.layoutMorph.builtSpacing === CONFIG.heightPerYear) return;
+            const previousIndex = animationIndex;
+            if (updateDataVisualization(undefined, { recenter: false })) setPlaybackPosition(previousIndex, false);
+        }
+
         function setupUI() {
             localControls = setupLocalTemperature({
                 isActive: () => currentDatasetKey === 'local' && !videoController.isBusy,
@@ -1608,12 +1673,9 @@
             });
             
             spacingSlider.addEventListener('input', (e) => {
-                const previousIndex = animationIndex;
-                const val = parseFloat(e.target.value);
-                CONFIG.heightPerYear = val;
-                document.getElementById('spacingValue').innerText = val.toFixed(2);
-                updateDataVisualization(); 
-                setPlaybackPosition(previousIndex, false);
+                pendingYearSpacing = null;
+                previewYearSpacing(e.target.valueAsNumber);
+                commitYearSpacing();
             });
 
             function updateLineSettings(rebuild = true) {
@@ -1891,7 +1953,7 @@
             invalidateScene();
         }
 
-        function updateDataVisualization(rawDataOverride) {
+        function updateDataVisualization(rawDataOverride, { recenter = true } = {}) {
             const dataset = getActiveDataset();
             const rawData = currentDatasetKey === 'local'
                 ? parseDatasetData(currentDataText, 'local', getLocalTemperatureMode())
@@ -1929,7 +1991,7 @@
             datasetRadiusScale = CONFIG.outerRadius / getUnscaledSpiralRadius(getOuterRingValue(currentMaxAnomaly));
             seasonalColorModel = isDaily() ? null : createSeasonalColorModel(rawData);
             visualizationDatasetKey = currentDatasetKey;
-            createSpiral(processedData);
+            createSpiral(processedData, recenter);
             if (seasonalColorModel) generatedGeometryData?.forEach(point => {
                 point.seasonalAnomaly = point.spiralMissing ? null : seasonalColorModel.anomalyAt(point.decimalYear);
                 const year = provisionalTip && point === generatedGeometryData.at(-1) ? endYear : point.decimalYear;
@@ -2138,6 +2200,7 @@
                 else data.point.fromArray(morph.groups[index].position);
                 data.missing = graphTopology ? data.graphMissing : data.spiralMissing;
             });
+            offsetSpiralYears();
             tempGridGroup?.children.forEach(ring => spiralGeometry.morphGeometry(ring.geometry, bend, morphContext));
             monthLabelsGroup?.children.forEach(label => {
                 spiralGeometry.morphPoint(label.layoutSource, label.layoutTarget, label.layoutPhase, bend, label.position, morphContext);
@@ -2193,7 +2256,7 @@
             layoutTransition = null;
         }
 
-        function createSpiral(data) {
+        function createSpiral(data, recenter) {
             if (spiralLine) { disposeHierarchy(spiralLine); scene.remove(spiralLine); spiralLine = null; }
             if (spiralMesh) { disposeHierarchy(spiralMesh); scene.remove(spiralMesh); }
             if (endCapMesh) { disposeHierarchy(endCapMesh); scene.remove(endCapMesh); }
@@ -2243,6 +2306,7 @@
             for (let year = Math.ceil(startYearData / 10) * 10; year <= nextDecade; year += 10) {
                 const y = (year - startYearData) * CONFIG.heightPerYear;
                 const sprite = addYearLabel(year, y, yearLabelRadius);
+                sprite.yearOffset = year - startYearData;
                 sprite.material.opacity = opacityFade;
                 yearLabels.add(sprite);
             }
@@ -2325,7 +2389,7 @@
             scene.add(endCapMesh);
 
 
-            setSpiralTargetY(spiralHeight / 2);
+            if (recenter) setSpiralTargetY(spiralHeight / 2);
             
             totalIndices = buffers.totalIndices;
             timelineStops = buffers.timelineStops;
@@ -2505,6 +2569,8 @@
                 videoController.update();
                 sceneDirty = true;
             } else {
+                applyPendingYearSpacing();
+                if (commitSpacingOnFrame && !cameraController.isAnimating) commitYearSpacing();
                 updateLayoutTransition();
                 updateAnimation();
                 if (cameraController.isAnimating) {
@@ -2529,7 +2595,7 @@
                 drawScene();
             }
             frameRequest = null;
-            if (sceneDirty || cameraMoved || layoutTransition
+            if (sceneDirty || cameraMoved || layoutTransition || commitSpacingOnFrame
                 || videoController.isBusy || (isAnimating && spiralMesh)) requestSceneFrame();
         }
 

@@ -38,6 +38,31 @@ function assertFinite(geometry) {
   }
 }
 
+test('spacing previews move ring centers without squashing caps or changing the timeline', () => {
+  const dates = Array.from({ length: 25 }, (_, i) => 2000 + i / 12);
+  const { geometry, layout, timelineStops } = build(dates, { smooth: true });
+  const originalStops = [...timelineStops];
+  const morph = geometry.layoutMorph;
+  for (const bend of [0, 0.45, 1]) {
+    geometryTools.morphGeometry(geometry, bend, { layout, frame: unrollFrame(bend, layout), height: 0.72 });
+    const { position, normal } = geometry.attributes;
+    const original = position.array.slice();
+    const normalVersion = normal.version;
+    assert.equal(geometryTools.previewYearSpacing(geometry, 0), -heightPerYear);
+    assert.equal(geometryTools.previewYearSpacing(geometry, 0.5), 0.5);
+    assert.equal(normal.version, normalVersion);
+    for (const group of morph.groups) {
+      for (let i = group.start; i < group.end; i += 3) {
+        assert.equal(position.array[i], original[i]);
+        assert.equal(position.array[i + 2], original[i + 2]);
+        assert.ok(Math.abs(position.array[i + 1] - original[i + 1] - group.yearOffset * (0.5 - heightPerYear)) < 1e-6);
+      }
+    }
+    assert.deepEqual(timelineStops, originalStops);
+  }
+  geometry.dispose();
+});
+
 test('tube side counts change cross-section detail without changing observations or playback positions', () => {
   const dates = Array.from({ length: 25 }, (_, i) => 2000 + i / 12);
   const baseline = build(dates, { smooth: true });
