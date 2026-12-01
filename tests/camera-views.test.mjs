@@ -13,7 +13,7 @@ class Controls extends EventTarget {
     update() { this.object.lookAt(this.target); }
 }
 
-function harness(t, perspective = false) {
+function harness(t, perspective = false, yearSpacing) {
     const previous = new Map(['document', 'window', 'requestAnimationFrame'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
     t.after(() => {
         for (const [key, descriptor] of previous) {
@@ -38,7 +38,7 @@ function harness(t, perspective = false) {
     const state = { orthographicCamera, perspectiveCamera, activeCamera: perspective ? perspectiveCamera : orthographicCamera,
         spiralHeight: 24, controls: null };
     const camera = createCameraController({ THREE, OrbitControls: Controls, canvas, getSceneState: () => state,
-        isBusy: () => busy, defaultDistance: 200 });
+        isBusy: () => busy, defaultDistance: 200, yearSpacing });
     state.controls = camera.createControls(state.activeCamera, new THREE.Vector3(0, 12, 0));
     camera.setupGestures();
     const flush = () => { while (frames.length) frames.shift()(); };
@@ -56,6 +56,11 @@ function harness(t, perspective = false) {
     };
     return {
         camera, state, pointer, touch,
+        wheel(deltaY = 100) {
+            const event = new Event('wheel', { cancelable: true });
+            Object.assign(event, { deltaX: 0, deltaY });
+            canvas.dispatchEvent(event);
+        },
         advance(ms) { now += ms; camera.update(); },
         finish() { flush(); now += 1000; camera.update(); },
         flush,
@@ -322,6 +327,133 @@ test('magnetic snapping includes left and back and preserves framing across both
             assert.deepEqual(h.state.controls.target.toArray(), [2, 13, -3]);
         }
     }
+});
+
+test('a queued snap cannot take over a new drag or a new view command', t => {
+    for (const action of ['drag', 'view', 'cancel', 'wheel']) {
+        const h = harness(t);
+        h.position(Math.PI / 2, 0.3);
+        h.state.controls.dispatchEvent(new Event('start'));
+        h.position(Math.PI / 2, 0.08);
+        h.state.controls.dispatchEvent(new Event('end'));
+        if (action === 'drag') {
+            h.pointer('pointerdown');
+            h.state.controls.dispatchEvent(new Event('start'));
+            h.position(1.0, 0.7);
+        } else if (action === 'view') {
+            h.key('4');
+            h.finish();
+        } else if (action === 'cancel') h.camera.cancelAnimation();
+        else h.wheel();
+        const position = h.state.activeCamera.position.clone();
+        h.flush();
+        assert.equal(h.camera.isAnimating, false, action);
+        h.advance(1000);
+        assert.ok(h.state.activeCamera.position.equals(position), action);
+    }
+});
+
+test('mouse drags, touch drags and zoom interrupt preset and snap animations from their current position', t => {
+    for (const perspective of [false, true]) {
+        for (const input of ['mouse', 'touch', 'wheel']) {
+            for (const snap of [false, true]) {
+                const h = harness(t, perspective);
+                if (snap) h.orbit(Math.PI / 2, 0.3, Math.PI / 2, 0.08);
+                else h.key('3');
+                h.advance(100);
+                assert.equal(h.camera.isAnimating, true);
+                assert.equal(h.state.controls.enabled, true);
+                const position = h.state.activeCamera.position.clone();
+                if (input === 'mouse') {
+                    h.pointer('pointerdown', 100, 100, 0);
+                    h.pointer('pointermove', 120, 110, 0);
+                } else if (input === 'touch') {
+                    h.touch('pointerdown', 1, 100, 100);
+                    h.touch('pointermove', 1, 120, 110);
+                } else h.wheel();
+                assert.equal(h.camera.isAnimating, false);
+                assert.ok(h.state.activeCamera.position.equals(position), 'Cancellation must not jump to the destination');
+                h.position(1.0, 0.7);
+                const dragged = h.state.activeCamera.position.clone();
+                h.flush(); h.advance(1000);
+                assert.ok(h.state.activeCamera.position.equals(dragged), 'An old animation must not rotate back');
+            }
+        }
+    }
+});
+
+test('queued touch gestures are invalidated when another drag starts before the next frame', t => {
+    for (const gesture of ['doubleTap', 'doubleTwoFinger']) {
+        const h = harness(t);
+        h[gesture]();
+        h.touch('pointerdown', 1);
+        h.touch('pointermove', 1, 150);
+        h.flush();
+        assert.equal(h.camera.isAnimating, false);
+    }
+});
+
+test('interrupting a camera reset stops the spacing reset at its current value', t => {
+    const progress = [];
+    let finished = 0;
+    const h = harness(t, false, {
+        beginReset: () => value => progress.push(value),
+        finish: () => { finished++; }
+    });
+    h.doubleClick(); h.advance(100);
+    assert.ok(progress.length && progress.at(-1) > 0 && progress.at(-1) < 1);
+    h.pointer('pointerdown', 100, 100, 0);
+    h.pointer('pointermove', 120, 110, 0);
+    const count = progress.length;
+    h.advance(1000);
+    assert.equal(progress.length, count);
+    assert.equal(finished, 1);
+});
+
+test('manual interruption does not re-enable a camera locked by video preview or export', t => {
+    const h = harness(t);
+    h.key('3'); h.advance(100);
+    h.setBusy(true);
+    h.state.controls.enabled = false;
+    h.pointer('pointerdown', 100, 100, 0);
+    h.pointer('pointermove', 120, 110, 0);
+    h.wheel();
+    assert.equal(h.state.controls.enabled, false);
+    assert.equal(h.camera.isAnimating, true);
+});
+
+test('a two-finger orbit can snap only after the last finger is lifted', t => {
+    const h = harness(t);
+    h.touch('pointerdown', 1);
+    h.touch('pointerdown', 2);
+    h.position(Math.PI / 2, 0.3);
+    h.state.controls.dispatchEvent(new Event('start'));
+    h.position(Math.PI / 2, 0.08);
+    h.touch('pointerup', 1);
+    h.state.controls.dispatchEvent(new Event('end'));
+    h.flush();
+    assert.equal(h.camera.isAnimating, false);
+    h.touch('pointerup', 2);
+    h.state.controls.dispatchEvent(new Event('end'));
+    h.flush();
+    assert.equal(h.camera.isAnimating, true);
+    h.finish();
+    assertView(h, Math.PI / 2, 0);
+});
+
+test('cancelling one pointer does not trigger a snap while another pointer is still held', t => {
+    const h = harness(t);
+    h.touch('pointerdown', 1);
+    h.touch('pointerdown', 2);
+    h.position(Math.PI / 2, 0.3);
+    h.state.controls.dispatchEvent(new Event('start'));
+    h.position(Math.PI / 2, 0.08);
+    h.touch('pointercancel', 1);
+    h.state.controls.dispatchEvent(new Event('end'));
+    h.touch('pointerup', 2);
+    h.state.controls.dispatchEvent(new Event('end'));
+    h.flush();
+    assert.equal(h.camera.isAnimating, false);
 });
 
 test('distant orientations, zoom-only gestures, and busy sessions do not snap', t => {

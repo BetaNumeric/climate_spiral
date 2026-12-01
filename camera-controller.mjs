@@ -37,6 +37,51 @@ export function createCameraController({ THREE, OrbitControls, canvas, getSceneS
     let lastCameraResetTime = -Infinity;
     let lastCameraView = null;
     let cameraResetAnimation = null;
+    let inputVersion = 0;
+    const activePointers = new Map();
+    let pointerCancelled = false;
+
+    function cancelCameraAnimation() {
+        inputVersion++;
+        lastCameraView = null;
+        if (!cameraResetAnimation) return;
+        const animation = cameraResetAnimation;
+        cameraResetAnimation = null;
+        if (animation.updateSpacing) yearSpacing.finish();
+        getSceneState().controls.enabled = animation.controlsEnabled;
+        onViewChange();
+    }
+
+    function setupManualCameraInput() {
+        // Run before OrbitControls so it sees an enabled camera on the first drag/zoom event.
+        canvas.addEventListener('pointerdown', event => {
+            inputVersion++;
+            pointerCancelled = false;
+            activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        }, { capture: true, passive: true });
+        canvas.addEventListener('pointermove', event => {
+            const start = activePointers.get(event.pointerId);
+            if (!start || isBusy() || Math.hypot(event.clientX - start.x, event.clientY - start.y) < 2) return;
+            cancelCameraAnimation();
+        }, { capture: true, passive: true });
+        canvas.addEventListener('pointerup', event => { activePointers.delete(event.pointerId); },
+            { capture: true, passive: true });
+        canvas.addEventListener('pointercancel', event => {
+            activePointers.delete(event.pointerId);
+            pointerCancelled = true;
+            if (!isBusy()) cancelCameraAnimation();
+        }, { capture: true, passive: true });
+        canvas.addEventListener('wheel', event => {
+            if (!isBusy() && (event.deltaX || event.deltaY)) cancelCameraAnimation();
+        }, { capture: true, passive: true });
+    }
+
+    function queueCameraGesture(callback) {
+        const version = inputVersion;
+        requestAnimationFrame(() => {
+            if (version === inputVersion && !activePointers.size && !isBusy()) callback();
+        });
+    }
 
     function createOrbitControls(camera, target) {
         const nextControls = new OrbitControls(camera, canvas);
@@ -54,18 +99,24 @@ export function createCameraController({ THREE, OrbitControls, canvas, getSceneS
         const endDirection = new THREE.Vector3();
         let hasOrbitStart = false;
         nextControls.addEventListener('start', () => {
+            inputVersion++;
             startDirection.subVectors(nextControls.object.position, nextControls.target).normalize();
             hasOrbitStart = true;
         });
         nextControls.addEventListener('end', () => {
+            if (activePointers.size) return;
             if (!hasOrbitStart) return;
             hasOrbitStart = false;
-            if (nextControls !== getSceneState().controls || isBusy() || cameraResetAnimation) return;
+            if (nextControls !== getSceneState().controls || isBusy() || cameraResetAnimation || pointerCancelled) return;
             endDirection.subVectors(nextControls.object.position, nextControls.target).normalize();
             if (startDirection.angleTo(endDirection) < CAMERA_ROTATION_EPSILON) return;
             const view = nearestCameraView(endDirection);
+            const version = inputVersion;
+            const camera = nextControls.object;
             if (view) requestAnimationFrame(() => {
-                if (nextControls === getSceneState().controls && !isBusy() && !cameraResetAnimation) {
+                if (version === inputVersion && !activePointers.size && !hasOrbitStart
+                    && nextControls === getSceneState().controls && nextControls.object === camera
+                    && !isBusy() && !cameraResetAnimation) {
                     setCameraView(view, { preserveFraming: true, duration: CAMERA_SNAP_DURATION_MS });
                 }
             });
@@ -157,6 +208,7 @@ export function createCameraController({ THREE, OrbitControls, canvas, getSceneS
         if (!controls || !activeCamera || (!preserveFraming && view === lastCameraView && now - lastCameraResetTime < 250)) return;
         lastCameraResetTime = now;
         lastCameraView = view;
+        inputVersion++;
 
         if (cameraResetAnimation?.updateSpacing && !resetSpacing) yearSpacing.finish();
         const updateSpacing = resetSpacing ? yearSpacing?.beginReset() : null;
@@ -176,7 +228,7 @@ export function createCameraController({ THREE, OrbitControls, canvas, getSceneS
         controls.target.copy(startTarget);
         controls.update();
         controls.enableDamping = dampingEnabled;
-        controls.enabled = false;
+        controls.enabled = controlsEnabled;
 
         const startSpherical = new THREE.Spherical().setFromVector3(
             startPosition.clone().sub(startTarget)
@@ -426,7 +478,7 @@ export function createCameraController({ THREE, OrbitControls, canvas, getSceneS
                 previousTwoFingerTap = isTap && !isDoubleTap ? { time: now, x: tap.x, y: tap.y } : null;
                 if (isDoubleTap) {
                     event.preventDefault();
-                    requestAnimationFrame(() => cycleSideView());
+                    queueCameraGesture(() => cycleSideView());
                 }
             }
             if (
@@ -451,7 +503,7 @@ export function createCameraController({ THREE, OrbitControls, canvas, getSceneS
                 if (isDoubleTap) {
                     event.preventDefault();
                     previousTap = null;
-                    requestAnimationFrame(toggleTopFrontView);
+                    queueCameraGesture(toggleTopFrontView);
                 } else {
                     previousTap = { time: now, x: event.clientX, y: event.clientY };
                 }
@@ -505,6 +557,7 @@ export function createCameraController({ THREE, OrbitControls, canvas, getSceneS
     return {
         createControls: createOrbitControls,
         setupGestures() {
+            setupManualCameraInput();
             setupCameraResetGestures(canvas);
             setupLayoutPinchGesture();
             setupSpacingWheel();
@@ -513,11 +566,6 @@ export function createCameraController({ THREE, OrbitControls, canvas, getSceneS
         update: updateCameraResetAnimation,
         get isAnimating() { return Boolean(cameraResetAnimation); },
         get controlsEnabled() { return cameraResetAnimation?.controlsEnabled ?? getSceneState().controls?.enabled; },
-        cancelAnimation() {
-            if (!cameraResetAnimation) return;
-            if (cameraResetAnimation.updateSpacing) yearSpacing.finish();
-            getSceneState().controls.enabled = cameraResetAnimation.controlsEnabled;
-            cameraResetAnimation = null;
-        }
+        cancelAnimation: cancelCameraAnimation
     };
 }
