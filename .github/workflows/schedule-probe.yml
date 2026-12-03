@@ -1,0 +1,25 @@
+name: Schedule probe (temporary)
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+
+permissions: {}
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Record scheduler delivery
+        env:
+          TRIGGER: ${{ github.event_name }}
+          CRON: ${{ github.event.schedule }}
+          ACTOR: ${{ github.actor }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+        run: |
+          printf 'Trigger: %s\nSchedule: %s\nActor: %s\nRef: %s\nCommit: %s\n' \
+            "$TRIGGER" "$CRON" "$ACTOR" "$REF" "$SHA"
+          date -u '+Runner started: %Y-%m-%dT%H:%M:%SZ'

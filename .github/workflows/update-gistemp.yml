@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
   schedule:
     # Daily safety net for delayed releases and historical revisions.
-    - cron: '19 17 * * *'
+    - cron: '21 17 * * *'
     # Extra checks consult NASA's live schedule before downloading tables.
-    - cron: '17 13-16 * * *'
+    - cron: '19 13-16 * * *'
 
 permissions:
   contents: write
@@ -38,7 +38,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           SCHEDULE: ${{ github.event.schedule }}
         run: |
-          if [[ "$EVENT_NAME" != schedule || "$SCHEDULE" == '19 17 * * *' ]]; then
+          if [[ "$EVENT_NAME" != schedule || "$SCHEDULE" == '21 17 * * *' ]]; then
             echo 'due=true' >> "$GITHUB_OUTPUT"
           elif curl --fail --location --silent --show-error --retry 1 --max-time 15 \
             'https://data.giss.nasa.gov/gistemp/release_dates.html' \

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   schedule:
     # Give Climate Pulse's daily morning update time to finish.
-    - cron: '19 8 * * *'
+    - cron: '21 8 * * *'
 
 permissions:
   contents: write
