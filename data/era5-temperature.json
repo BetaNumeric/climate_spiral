@@ -1050,7 +1050,8 @@
   "monthToDate": {
     "month": "2026-12",
     "dailyAnomalies": [
-      1.2334
+      1.2349,
+      1.1442
     ]
   }
 }
