@@ -2,7 +2,7 @@
   "version": 1,
   "source": "NOAA GHCN-Monthly v4",
   "adjustment": "QCF",
-  "release": "ghcnm.tavg.v4.0.1.20261107.qcf",
+  "release": "ghcnm.tavg.v4.0.1.20261207.qcf",
   "station": {
     "id": "SWE00138058",
     "name": "OLANDS_NORRA_UDDE",
@@ -113,6 +113,6 @@
     "SWE001380582023TAVG  291  E  223  E  275  E  547  E 1162  E 1752  E 1788  E 1693  E 1671  E  937  E  438  E  223  E",
     "SWE001380582024TAVG    3  E  223  E  369  E  589  E 1282  E 1726  E 1912  E 1956  E 1570  E 1106  E  596  E  399  E",
     "SWE001380582025TAVG  259  E  123  E  513  E  802  E 1031  E 1600  E 1906  E 1801  E 1639  E 1052  E  644  E  535  E",
-    "SWE001380582026TAVG    6  E  -97  E  555  E  640  E 1247  E 1826  E 1877  E 1894  E 1549  E-9999   -9999   -9999   "
+    "SWE001380582026TAVG    6  E  -97  E  555  E  640  E 1247  E 1826  E 1877  E 1894  E 1549  E 1106  E-9999   -9999   "
   ]
 }

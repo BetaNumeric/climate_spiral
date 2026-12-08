@@ -2,7 +2,7 @@
   "version": 1,
   "source": "NOAA GHCN-Monthly v4",
   "adjustment": "QCF",
-  "release": "ghcnm.tavg.v4.0.1.20261107.qcf",
+  "release": "ghcnm.tavg.v4.0.1.20261207.qcf",
   "station": {
     "id": "NLM00006380",
     "name": "MAASTRICHT",
@@ -164,6 +164,6 @@
     "NLM000063802023TAVG  475  |  520  |  715  |  870  | 1365  | 2020  | 1885  | 1810  | 1840  | 1360  |  740  |  635  |",
     "NLM000063802024TAVG  290  P  800  P  933  E 1100  P 1540  P 1610  P 1865  P 2005  P 1600  , 1255  P  683  E  460  P",
     "NLM000063802025TAVG  270  P  415  P  805  P 1150  P 1460  P 1940  P 1980  P 1955  E 1580  E 1196  E  793  E  552  E",
-    "NLM000063802026TAVG  287  E  661  E  836  E 1089  E 1494  E 1991  E 2072  E 2058  E 1739  E 1225  P-9999   -9999   "
+    "NLM000063802026TAVG  287  E  661  E  836  E 1089  E 1494  E 1991  E 2072  E 2058  E 1739  E 1242  E  440  P-9999   "
   ]
 }

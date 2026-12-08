@@ -2,7 +2,7 @@
   "version": 1,
   "source": "NOAA GHCN-Monthly v4",
   "adjustment": "QCF",
-  "release": "ghcnm.tavg.v4.0.1.20261107.qcf",
+  "release": "ghcnm.tavg.v4.0.1.20261207.qcf",
   "station": {
     "id": "GMM00010704",
     "name": "BERUS",
@@ -86,6 +86,6 @@
     "GMM000107042023TAVG  334  E  462  E  666  E  868  E 1449  E 2063  E 1947  E 1891  E 1867  E 1265  E  610  E  448  E",
     "GMM000107042024TAVG  171  E  689  E  852  E 1030  E 1436  E 1679  E 1894  E 2041  E 1531  E 1178  E  561  E  238  E",
     "GMM000107042025TAVG  239  E  285  E  815  E 1153  E 1448  E 1979  E 1937  E 1956  E 1469  E 1058  E  593  E  428  E",
-    "GMM000107042026TAVG  104  E  556  E  800  E 1150  E 1549  E 2100  E 2244  E 2220  E 1865  E 1150  P-9999   -9999   "
+    "GMM000107042026TAVG  104  E  556  E  800  E 1150  E 1549  E 2100  E 2244  E 2220  E 1865  E 1150  E  405  P-9999   "
   ]
 }

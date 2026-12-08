@@ -2,7 +2,7 @@
   "version": 1,
   "source": "NOAA GHCN-Monthly v4",
   "adjustment": "QCF",
-  "release": "ghcnm.tavg.v4.0.1.20261107.qcf",
+  "release": "ghcnm.tavg.v4.0.1.20261207.qcf",
   "station": {
     "id": "GME00111445",
     "name": "BERLIN_TEMPELHOF",
@@ -104,6 +104,6 @@
     "GME001114452023TAVG  433  E  350  E  639  E  822  E 1396  E 1953  E 2015  E 1988  E 1888  E 1244  E  593  E  389  E",
     "GME001114452024TAVG  171  E  722  E  829  E 1171  E 1749  E 1846  E 2033  E 2139  E 1793  E 1187  E  553  E  406  E",
     "GME001114452025TAVG  305  E  167  E  705  E 1192  E 1353  E 1962  E 1991  E 1895  E 1642  E 1049  E  576  E  352  E",
-    "GME001114452026TAVG -187  E  113  E  754  E  913  E 1473  E 2048  E 2027  E 2014  E 1684  E 1155  3-9999   -9999   "
+    "GME001114452026TAVG -187  E  113  E  754  E  913  E 1473  E 2048  E 2027  E 2014  E 1684  E 1152  E  380  P-9999   "
   ]
 }

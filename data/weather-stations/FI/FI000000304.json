@@ -2,7 +2,7 @@
   "version": 1,
   "source": "NOAA GHCN-Monthly v4",
   "adjustment": "QCF",
-  "release": "ghcnm.tavg.v4.0.1.20261107.qcf",
+  "release": "ghcnm.tavg.v4.0.1.20261207.qcf",
   "station": {
     "id": "FI000000304",
     "name": "HELSINKI_KAISANIEMI_AWS",
@@ -208,6 +208,6 @@
     "FI0000003042023TAVG  -74  E -148  E  -43  E  594  E 1058  E 1661  E 1698  E 1791  E 1575  E  583  E   69  E -339  E",
     "FI0000003042024TAVG -726  E -240  E  104  E  402  E 1385  E 1708  E 1921  E 1860  E 1577  E  908  E  412  E   94  E",
     "FI0000003042025TAVG    7  E -187  E  299  E  631  E 1025  E 1468  E 2061  E 1646  E 1468  E  805  E  481  E  247  E",
-    "FI0000003042026TAVG -740  E -877  E  337  E  591  E 1196  E 1645  E 1825  E 1700  E 1390  E-9999   -9999   -9999   "
+    "FI0000003042026TAVG -740  E -877  E  337  E  591  E 1196  E 1645  E 1825  E 1700  E 1390  E  980  E-9999   -9999   "
   ]
 }

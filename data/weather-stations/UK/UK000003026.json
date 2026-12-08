@@ -2,7 +2,7 @@
   "version": 1,
   "source": "NOAA GHCN-Monthly v4",
   "adjustment": "QCF",
-  "release": "ghcnm.tavg.v4.0.1.20261107.qcf",
+  "release": "ghcnm.tavg.v4.0.1.20261207.qcf",
   "station": {
     "id": "UK000003026",
     "name": "STORNOWAY_AIRPORT",
@@ -164,6 +164,6 @@
     "UK0000030262023TAVG  500  |  650  |  475  |  805  | 1095  | 1425  | 1375  | 1430  | 1305  |  975  |  690  |  570  |",
     "UK0000030262024TAVG  495  P  550  P  661  E  750  P 1245  P 1115  P 1275  P 1320  P 1123  E 1020  P  764  E  665  P",
     "UK0000030262025TAVG  505  P  600  P  745  P  920  P 1050  P 1245  P 1505  P 1436  E 1254  E 1016  E  745  P  713  E",
-    "UK0000030262026TAVG  466  E  531  E  668  E  811  E  957  E 1281  E 1415  E 1371  E 1270  E 1010  P-9999   -9999   "
+    "UK0000030262026TAVG  466  E  531  E  668  E  811  E  957  E 1281  E 1415  E 1371  E 1269  E 1008  E  655  P-9999   "
   ]
 }

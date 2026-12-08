@@ -2,7 +2,7 @@
   "version": 1,
   "source": "NOAA GHCN-Monthly v4",
   "adjustment": "QCF",
-  "release": "ghcnm.tavg.v4.0.1.20261107.qcf",
+  "release": "ghcnm.tavg.v4.0.1.20261207.qcf",
   "station": {
     "id": "GME00102185",
     "name": "LIST_SYLT",
@@ -97,6 +97,6 @@
     "GME001021852023TAVG  489  E  503  E  520  E  863  E 1188  E 1663  E 1720  E 1757  E 1802  E 1155  E  618  E  398  E",
     "GME001021852024TAVG  276  E  544  E  661  E  904  E 1575  E 1535  E 1716  E 1841  E 1650  E 1189  E  734  E  598  E",
     "GME001021852025TAVG  395  E  233  E  628  E  963  E 1262  E 1572  E 1862  E 1781  E 1602  E 1164  E  718  E  599  E",
-    "GME001021852026TAVG   37  E   18  E  605  E  873  E 1233  E-9999    1756  E 1791  E 1593  E 1240  P-9999   -9999   "
+    "GME001021852026TAVG   37  E   18  E  605  E  873  E 1233  E-9999    1756  E 1791  E 1593  E 1241  E  510  P-9999   "
   ]
 }

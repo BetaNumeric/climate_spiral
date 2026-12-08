@@ -2,7 +2,7 @@
   "version": 1,
   "source": "NOAA GHCN-Monthly v4",
   "adjustment": "QCF",
-  "release": "ghcnm.tavg.v4.0.1.20261107.qcf",
+  "release": "ghcnm.tavg.v4.0.1.20261207.qcf",
   "station": {
     "id": "IC000004013",
     "name": "STYKKISHOLMUR",
@@ -191,6 +191,6 @@
     "IC0000040132023TAVG -205  |  195  | -230  |  449  E  650  | 1010  | 1035  | 1145  |  805  |  490  |  214  E -170  |",
     "IC0000040132024TAVG  -35  P -170  P   15  E  185  P  670  P  850  P 1135  P  990  P  655  P  275  P  165  E -114  E",
     "IC0000040132025TAVG  -45  P  185  P  275  P  555  P  900  P  900  P 1245  P 1230  E  921  E  466  E  177  E  305  E",
-    "IC0000040132026TAVG    4  E -183  E   -9  E  444  E  612  E 1002  E 1154  E 1028  E  854  E  565  P-9999   -9999   "
+    "IC0000040132026TAVG    4  E -183  E   -9  E  444  E  612  E 1002  E 1154  E 1028  E  854  E  564  E  285  P-9999   "
   ]
 }

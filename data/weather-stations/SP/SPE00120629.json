@@ -2,7 +2,7 @@
   "version": 1,
   "source": "NOAA GHCN-Monthly v4",
   "adjustment": "QCF",
-  "release": "ghcnm.tavg.v4.0.1.20261107.qcf",
+  "release": "ghcnm.tavg.v4.0.1.20261207.qcf",
   "station": {
     "id": "SPE00120629",
     "name": "DAROCA",
@@ -117,6 +117,6 @@
     "SPE001206292023TAVG  411  E  382  E 1069  E 1356  E 1500  E 2056  E 2479  E 2445  E 2048  E 1687  E 1052  E  570  E",
     "SPE001206292024TAVG  673  E  828  E 1017  E 1207  E 1509  E 2010  E 2473  E 2460  E 1705  E 1453  E 1059  E  553  E",
     "SPE001206292025TAVG  572  E  715  E  749  E 1267  E 1534  E 2375  E 2344  E 2422  E 1915  E 1498  E  877  E  598  E",
-    "SPE001206292026TAVG  492  E  924  E  844  E 1645  E 1625  E 2352  E 2635  E 2542  E-9999   -9999   -9999   -9999   "
+    "SPE001206292026TAVG  492  E  924  E  844  E 1645  E 1625  E 2352  E 2635  E 2542  E 2187  E 1480  E-9999   -9999   "
   ]
 }

@@ -2,7 +2,7 @@
   "version": 1,
   "source": "NOAA GHCN-Monthly v4",
   "adjustment": "QCF",
-  "release": "ghcnm.tavg.v4.0.1.20261107.qcf",
+  "release": "ghcnm.tavg.v4.0.1.20261207.qcf",
   "station": {
     "id": "NOE00105492",
     "name": "UTSIRA_FYR",
@@ -94,6 +94,6 @@
     "NOE001054922023TAVG  423  E  555  E  322  E  635  E  843  E 1336  E 1461  E 1468  E 1437  E  901  E  512  E  343  E",
     "NOE001054922024TAVG  250  E  358  E  478  E  606  E 1380  E 1251  E 1462  E 1512  E 1371  E 1084  E  716  E  629  E",
     "NOE001054922025TAVG  379  E  389  E  551  E  805  E  978  E 1261  E 1679  E 1474  E 1395  E 1076  E  759  E  736  E",
-    "NOE001054922026TAVG   64  E  152  E  511  E  657  E  878  E 1306  E 1365  E 1431  E 1306  E-9999   -9999   -9999   "
+    "NOE001054922026TAVG   64  E  152  E  511  E  657  E  878  E 1306  E 1365  E 1431  E 1306  E 1102  E-9999   -9999   "
   ]
 }

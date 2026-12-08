@@ -2,7 +2,7 @@
   "version": 1,
   "source": "NOAA GHCN-Monthly v4",
   "adjustment": "QCF",
-  "release": "ghcnm.tavg.v4.0.1.20261107.qcf",
+  "release": "ghcnm.tavg.v4.0.1.20261207.qcf",
   "station": {
     "id": "SWE00138258",
     "name": "RAMSJOHOLM",
@@ -96,6 +96,6 @@
     "SWE001382582023TAVG   42  E   -7  E   28  E  527  E 1078  E 1617  E 1528  E 1528  E 1490  E  624  E   86  E -118  E",
     "SWE001382582024TAVG -394  E   92  E  330  E  567  E 1450  E 1443  E 1610  E 1599  E 1298  E  868  E  273  E  117  E",
     "SWE001382582025TAVG   17  E -115  E  387  E  826  E 1009  E 1420  E 1799  E 1529  E 1332  E  729  E  295  E  256  E",
-    "SWE001382582026TAVG -414  E -495  E  443  E  597  E 1082  E 1604  E 1637  E 1535  E 1319  E-9999   -9999   -9999   "
+    "SWE001382582026TAVG -414  E -495  E  443  E  597  E 1082  E 1604  E 1637  E 1535  E 1317  E-9999   -9999   -9999   "
   ]
 }
