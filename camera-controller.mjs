@@ -31,7 +31,7 @@ export function setOrthographicFrame(camera, aspect, halfHeight) {
 }
 
 export function createCameraController({ THREE, OrbitControls, canvas, getSceneState, isBusy, defaultDistance,
-    onLayoutGesture = () => {}, onViewChange = () => {}, yearSpacing }) {
+    onLayoutGesture = () => {}, onViewChange = () => {}, onCanvasTap, yearSpacing }) {
     const DEFAULT_ORTHOGRAPHIC_DISTANCE = defaultDistance;
     const defaultCameraQuaternion = getSceneState().orthographicCamera.quaternion.clone();
     let lastCameraResetTime = -Infinity;
@@ -312,6 +312,7 @@ export function createCameraController({ THREE, OrbitControls, canvas, getSceneS
         const activeTouchPointers = new Map();
         let tapCandidate = null;
         let previousTap = null;
+        let singleTapTimer;
         let twoFingerCandidate = null;
         let previousTwoFingerTap = null;
         let rightClickCandidate = null;
@@ -352,6 +353,7 @@ export function createCameraController({ THREE, OrbitControls, canvas, getSceneS
 
         canvas.addEventListener('pointerdown', (event) => {
             lastPointerType = event.pointerType;
+            clearTimeout(singleTapTimer);
             if (event.pointerType === 'mouse') {
                 rightClickCandidate = event.button === 2 ? {
                     pointerId: event.pointerId, startTime: performance.now(),
@@ -506,6 +508,10 @@ export function createCameraController({ THREE, OrbitControls, canvas, getSceneS
                     queueCameraGesture(toggleTopFrontView);
                 } else {
                     previousTap = { time: now, x: event.clientX, y: event.clientY };
+                    // A canvas tap can reveal controls only after the camera's double-tap window.
+                    if (onCanvasTap) singleTapTimer = setTimeout(() => {
+                        if (!isBusy()) onCanvasTap();
+                    }, DOUBLE_TAP_MAX_DELAY_MS);
                 }
             } else {
                 previousTap = null;

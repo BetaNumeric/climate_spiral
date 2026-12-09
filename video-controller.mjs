@@ -127,6 +127,9 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
 
     function updateVideoDurationEstimate() {
         const output = document.getElementById('videoDurationEstimate');
+        const hasData = getSceneState().timelineStops.length >= 2;
+        document.getElementById('videoExportBtn').disabled = !videoExport && (!hasData || !getVideoMimeType());
+        document.getElementById('videoPreviewBtn').disabled = Boolean(videoExport) || !hasData;
         try {
             const { totalFrames } = getCurrentVideoFramePlan();
             const totalSeconds = Math.round(totalFrames / VIDEO_EXPORT_FPS);
@@ -177,7 +180,10 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
             controlsEnabled: cameraController.controlsEnabled,
             index: animationIndex, wasAnimating: isAnimating,
             settingsVisible: document.getElementById('settingsPanel').classList.contains('visible'),
-            transportVisibility: document.getElementById('bottomWrapper').style.visibility,
+            viewerControls: ['datasetHeader', 'bottomWrapper'].map(id => {
+                const element = document.getElementById(id);
+                return { element, visibility: element.style.visibility };
+            }),
             layout: { scene: { width: renderer.domElement.width, height: renderer.domElement.height } },
             startedAt: performance.now(),
             totalFrames: framePlan.startHoldFrames + framePlan.turnFrames + framePlan.endHoldFrames
@@ -192,7 +198,7 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
         if (!session.isCurrentOnly) initializeVideoOrbit(session);
         setPlaybackPosition(totalIndices);
         document.getElementById('settingsPanel').classList.remove('visible');
-        document.getElementById('bottomWrapper').style.visibility = 'hidden';
+        session.viewerControls.forEach(({ element }) => { element.style.visibility = 'hidden'; });
         document.getElementById('videoPreviewBar').hidden = false;
         document.getElementById('videoPreviewBtn').textContent = 'Stop preview';
         updateVideoPathControls();
@@ -224,7 +230,7 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
         controls.enabled = session.controlsEnabled;
         setPlaybackPosition(session.index);
         if (session.wasAnimating) toggleAnimation();
-        document.getElementById('bottomWrapper').style.visibility = session.transportVisibility;
+        session.viewerControls.forEach(({ element, visibility }) => { element.style.visibility = visibility; });
         document.getElementById('videoPreviewBar').hidden = true;
         document.getElementById('videoPreviewBtn').textContent = 'Preview';
         if (session.settingsVisible) document.getElementById('settingsPanel').classList.add('visible');
@@ -439,7 +445,7 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
             if (!session.isCurrentOnly) initializeVideoOrbit(session);
             setPlaybackPosition(0);
             const inputs = document.querySelectorAll(
-                '#settingsPanel input, #settingsPanel select, #settingsPanel button:not(.close-btn):not(#videoExportBtn), #transportGroup button, #timelineSlider'
+                '#settingsPanel input, #settingsPanel select, #settingsPanel button:not(.close-btn):not(#videoExportBtn), #datasetBtn, #transportGroup button, #timelineSlider'
             );
             session.disabledControls = Array.from(inputs, element => ({ element, disabled: element.disabled }));
             inputs.forEach(element => { element.disabled = true; });
@@ -628,6 +634,7 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
         }
         document.getElementById('videoExportBtn').textContent = 'Export video';
         document.getElementById('videoExportProgress').hidden = true;
+        updateVideoDurationEstimate();
         const status = document.getElementById('videoExportStatus');
         setVideoExportStatus(message);
         if (document.getElementById('settingsPanel').classList.contains('visible')
@@ -680,7 +687,6 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
         updateVideoPathControls();
         document.getElementById('videoTransition').addEventListener('input', updateVideoDurationEstimate);
         if (!getVideoMimeType()) {
-            document.getElementById('videoExportBtn').disabled = true;
             setVideoExportStatus('Video export is unavailable in this browser.');
         }
         document.addEventListener('visibilitychange', () => {

@@ -172,6 +172,13 @@
                             <span class="slider-switch"></span>
                         </span>
                     </div>
+                    <div class="setting-row">
+                        <label for="autoHideControlsToggle">Auto-Hide Controls</label>
+                        <span class="switch">
+                            <input type="checkbox" id="autoHideControlsToggle">
+                            <span class="slider-switch"></span>
+                        </span>
+                    </div>
                     <div class="setting-row setting-column">
                         <div class="slider-label">
                             <label for="spacingSlider">Year Spacing</label>
@@ -374,6 +381,16 @@
         <button id="videoPreviewStop" class="upload-label" type="button">Stop preview</button>
     </div>
 
+    <header id="datasetHeader" hidden>
+        <h1 class="dataset-heading">
+            <button id="datasetBtn" type="button" title="Choose dataset" aria-haspopup="menu" aria-controls="datasetMenu" aria-expanded="false">
+                <span id="datasetTitle">Global Temperature</span>
+                <span class="chevron" aria-hidden="true"></span>
+            </button>
+        </h1>
+        <div id="datasetMenu" role="menu" aria-label="Datasets" hidden></div>
+    </header>
+
     <!-- Bottom Wrapper -->
     <div id="bottomWrapper" class="is-playing">
         
@@ -451,8 +468,10 @@
         import { calendarYear, layoutEase, graphLayout, unrollPolar, unrollFrame, areAdjacentMonths,
             monthLabelOpacity, graphYearLabelOffset, verticalGuidePosition, fitTopHalfHeight } from './spiral-layout.mjs';
         import { VIDEO_EXPORT_FPS } from './video-export.mjs';
-        import { DATASET_CONFIG, getDatasetByKey, getDatasetPresentation, parseDatasetData, hasUsableData } from './datasets.mjs';
+        import { DATASET_CONFIG, getDatasetByKey, getDatasetPresentation, getObservationTime, hasRenderableData } from './datasets.mjs';
         import { createDatasetLoader } from './dataset-loader.mjs';
+        import { setupDatasetPicker } from './dataset-picker.mjs';
+        import { setupAutoHideControls } from './auto-hide-controls.mjs';
         import { CO2_REFERENCE_RINGS_PPM, co2PpmToSpiralValue } from './co2-data.mjs';
         import { SEA_ICE_EXTENT_SCALE, getDatasetDisplay, formatDatasetValue,
             formatReferenceValue, getLegendPercent } from './dataset-display.mjs';
@@ -516,8 +535,6 @@
         let dirLight;
 
         let currentDatasetKey = "temperature";
-        let currentDataText = '';
-        let visualizationDatasetKey = null;
         let generatedGeometryData = null; // Store data for animation mapping
         let seasonalColorModel = null;
         let pointsPerObservation = 1;
@@ -546,6 +563,7 @@
         let localColorMode = 'annual';
         let nonLocalColorMode = 'value';
         let timelineTimeout;
+        let revealControlsOnTap;
         let dataStatusTimeout;
         let frameRequest = null;
         let sceneDirty = false;
@@ -555,9 +573,18 @@
 
         const datasetLoader = createDatasetLoader({
             getActiveDatasetKey: () => currentDatasetKey,
-            onData: (data, text, source) => {
+            getLocalTemperatureDisplay: getLocalTemperatureMode,
+            onData: ({ data, input, key, source }) => {
                 videoController.cancel('Export cancelled: the dataset changed.');
-                currentDataText = text;
+                if (key === 'local') {
+                    const seriesKey = input.country ? 'country:' + input.country.code
+                        : input.station ? 'station:' + input.station.id : localLocationKey(input.location);
+                    if (datasetPlaybackState.local.seriesKey !== seriesKey) {
+                        datasetPlaybackState.local = { seriesKey, initialized: false, progress: 0, completed: false, wasAnimating: false };
+                    }
+                    localSnapshot = input;
+                    applyDatasetUI();
+                }
                 if (!updateDataVisualization(data)) return false;
                 restoreOrStartDatasetPlayback();
                 updateSourceLabel(source);
@@ -565,7 +592,6 @@
             },
             onStatus: updateDataStatus,
             onSource: updateSourceLabel,
-            hasData: () => Boolean(spiralMesh),
             localData: {
                 activate: () => localControls.activate(),
                 refresh: () => localControls.refresh(),
@@ -629,6 +655,7 @@
                 defaultDistance: DEFAULT_ORTHOGRAPHIC_DISTANCE,
                 onLayoutGesture: setChartLayout,
                 onViewChange: invalidateScene,
+                onCanvasTap: () => revealControlsOnTap?.(),
                 yearSpacing: {
                     adjust(delta) {
                         pendingYearSpacing = clampYearSpacing((pendingYearSpacing ?? CONFIG.heightPerYear) + delta);
@@ -924,7 +951,6 @@
             const metricLabel = document.getElementById('infoMetricLabel');
             const infoDescription = document.getElementById('infoDescription');
             const sourceLink = document.getElementById('sourceLink');
-            const datasetSelect = document.getElementById('datasetSelect');
             const settingsSourceLink = document.getElementById('settingsSourceLink');
             const interpolationRow = document.getElementById('interpolationRow');
             const interpolationToggle = document.getElementById('interpolationToggle');
@@ -939,11 +965,6 @@
             if (sourceLink) {
                 sourceLink.href = dataset.sourceHref;
                 sourceLink.innerText = dataset.sourceLabel;
-            }
-            datasetSelect.value = dataset.variantOf ?? currentDatasetKey;
-            for (const group of document.querySelectorAll('[data-dataset-variants]')) {
-                group.hidden = group.dataset.datasetVariants !== datasetSelect.value;
-                group.querySelectorAll('input').forEach(input => { input.checked = input.value === currentDatasetKey; });
             }
             const daily = isDaily();
             const speedSlider = document.getElementById('speedSlider');
@@ -981,6 +1002,7 @@
             document.getElementById('renderSettings').hidden = daily;
             if (infoTemp) {
                 infoTemp.innerText = '-- ' + getActiveDisplay().unit;
+                infoTemp.style.color = '';
             }
 
             updateLegendLabels();
@@ -1099,7 +1121,7 @@
         }
 
         function exportSVG() {
-            if (!generatedGeometryData?.length || visualizationDatasetKey !== currentDatasetKey || videoController.isRecording) return;
+            if (!generatedGeometryData?.length || videoController.isRecording) return;
             const status = document.getElementById('svgExportStatus');
             status.textContent = '';
             try {
@@ -1392,8 +1414,7 @@
         function commitYearSpacing() {
             commitSpacingOnFrame = false;
             previewYearSpacing(document.getElementById('spacingSlider').valueAsNumber);
-            if (!spiralMesh || visualizationDatasetKey !== currentDatasetKey
-                || spiralMesh.geometry.layoutMorph.builtSpacing === CONFIG.heightPerYear) return;
+            if (!spiralMesh || spiralMesh.geometry.layoutMorph.builtSpacing === CONFIG.heightPerYear) return;
             const previousIndex = animationIndex;
             if (updateDataVisualization(undefined, { recenter: false })) setPlaybackPosition(previousIndex, false);
         }
@@ -1403,20 +1424,13 @@
                 isActive: () => currentDatasetKey === 'local' && !videoController.isBusy,
                 onClear: () => {
                     if (currentDatasetKey !== 'local') return;
-                    localSnapshot = null;
                     clearDataVisualization();
                     applyDatasetUI();
                 },
                 onData: (snapshot, source) => {
                     if (currentDatasetKey !== 'local' || videoController.isBusy) return;
-                    const seriesKey = value => value?.country ? 'country:' + value.country.code
-                        : value?.station ? 'station:' + value.station.id : value && localLocationKey(value.location);
-                    if (!localSnapshot || seriesKey(localSnapshot) !== seriesKey(snapshot)) {
-                        datasetPlaybackState.local = { initialized: false, progress: 0, completed: false, wasAnimating: false };
-                    }
-                    localSnapshot = snapshot;
-                    applyDatasetUI();
-                    datasetLoader.applyText(JSON.stringify(snapshot), source, 'local');
+                    const error = datasetLoader.tryApplyData(snapshot, source, 'local');
+                    if (error) throw new Error(error);
                     updateDataStatus('');
                 }
             });
@@ -1447,6 +1461,8 @@
             const speedSlider = document.getElementById('speedSlider');
             const timelineSlider = document.getElementById('timelineSlider');
             const spacingSlider = document.getElementById('spacingSlider');
+            const datasetBtn = document.getElementById('datasetBtn');
+            const datasetMenu = document.getElementById('datasetMenu');
             
             const transportGroup = document.getElementById('transportGroup');
             const buttonGroup = document.getElementById('buttonGroup');
@@ -1454,7 +1470,37 @@
             Object.entries(DATASET_CONFIG).forEach(([key, dataset]) => {
                 if (!dataset.variantOf) datasetSelect.add(new Option(dataset.title, key));
             });
-            datasetSelect.value = currentDatasetKey;
+            const datasetVariants = document.querySelectorAll('[data-dataset-variants]');
+            const datasetPicker = setupDatasetPicker({
+                button: datasetBtn,
+                label: document.getElementById('datasetTitle'),
+                menu: datasetMenu,
+                datasets: DATASET_CONFIG,
+                isBusy: () => videoController.isBusy,
+                onOpen() {
+                    settingsPanel.classList.remove('visible');
+                    infoPanel.classList.remove('visible');
+                },
+                onSelect(key) {
+                    switchDataset(key);
+                    if (key !== 'local') return;
+                    settingsPanel.classList.add('visible');
+                    settingsPanel.querySelector('.settings-body').scrollTop = 0;
+                    datasetSelect.focus({ preventScroll: true });
+                }
+            });
+            const datasetHeader = document.getElementById('datasetHeader');
+            datasetHeader.hidden = false;
+
+            function syncDatasetControls() {
+                datasetSelect.value = getActiveDataset().variantOf ?? currentDatasetKey;
+                for (const group of datasetVariants) {
+                    group.hidden = group.dataset.datasetVariants !== datasetSelect.value;
+                    group.querySelectorAll('input').forEach(input => { input.checked = input.value === currentDatasetKey; });
+                }
+                datasetPicker.setSelection(currentDatasetKey);
+            }
+            syncDatasetControls();
 
             document.getElementById('cameraViewSelect').addEventListener('change', event => {
                 cameraController.setView(event.target.value);
@@ -1468,12 +1514,14 @@
             };
 
             const toggleInfoPanel = () => {
+                datasetPicker.close();
                 const willOpen = !infoPanel.classList.contains('visible');
                 infoPanel.classList.toggle('visible', willOpen);
                 if (willOpen) setInfoDetailsExpanded(false);
                 settingsPanel.classList.remove('visible');
             };
             const toggleSettingsPanel = () => {
+                datasetPicker.close();
                 settingsPanel.classList.toggle('visible');
                 infoPanel.classList.remove('visible');
             };
@@ -1495,6 +1543,7 @@
                     toggleSettings: toggleSettingsPanel,
                     toggleInfo: toggleInfoPanel,
                     closePanels: () => {
+                        if (datasetPicker.close(true)) return true;
                         const opener = settingsPanel.classList.contains('visible') ? settingsBtn
                             : infoPanel.classList.contains('visible') ? toggleBtn : null;
                         if (!opener) return false;
@@ -1509,7 +1558,8 @@
                 // Search results can be removed before this click finishes bubbling.
                 const path = event.composedPath();
                 if (!window.matchMedia('(hover: none) and (pointer: coarse)').matches
-                    || path.includes(settingsPanel) || path.includes(settingsBtn)) return;
+                    || path.includes(settingsPanel) || path.includes(settingsBtn)
+                    || path.includes(datasetBtn) || path.includes(datasetMenu)) return;
                 settingsPanel.classList.remove('visible');
             });
             infoDetailsToggle.addEventListener('click', () => {
@@ -1563,7 +1613,7 @@
             function switchDataset(nextDatasetKey) {
                 const next = getDatasetByKey(nextDatasetKey);
                 if (videoController.isBusy || !next || nextDatasetKey === currentDatasetKey) {
-                    datasetSelect.value = getActiveDataset().variantOf ?? currentDatasetKey;
+                    syncDatasetControls();
                     return;
                 }
                 saveCurrentDatasetPlaybackState();
@@ -1584,10 +1634,8 @@
                     colorMode.value = 'value';
                 }
                 document.getElementById('singleColorRow').hidden = colorMode.value !== 'single';
-                const wasDaily = isDaily();
-                currentDatasetKey = nextDatasetKey;
-                document.getElementById('svgExportBtn').disabled = true;
-                if (nextDatasetKey === 'local' || wasDaily || isDaily()) clearDataVisualization();
+                clearDataVisualization(nextDatasetKey);
+                syncDatasetControls();
                 applyDatasetUI();
                 datasetLoader.loadBundled();
             }
@@ -1618,6 +1666,7 @@
 
             const timelineContainerEl = document.getElementById('timelineContainer');
             const controlGroups = [transportGroup, buttonGroup];
+            const autoHideToggle = document.getElementById('autoHideControlsToggle');
 
             const setTimelineVisible = (visible) => {
                 timelineContainerEl.classList.toggle('collapsed', !visible);
@@ -1625,18 +1674,31 @@
             };
 
             const showTimeline = () => {
+                if (autoHideToggle.checked) return;
                 clearTimeout(timelineTimeout);
                 setTimelineVisible(true);
             };
             
             const hideTimeline = () => {
                 clearTimeout(timelineTimeout);
+                if (autoHideToggle.checked) return;
                 timelineTimeout = setTimeout(() => setTimelineVisible(false), 2000);
             };
 
+            revealControlsOnTap = setupAutoHideControls({
+                toggle: autoHideToggle,
+                title: datasetHeader,
+                footer: document.getElementById('bottomWrapper'),
+                timeline: timelineContainerEl,
+                panels: [settingsPanel, infoPanel],
+                menu: datasetMenu,
+                setTimelineVisible
+            });
+            autoHideToggle.addEventListener('change', () => clearTimeout(timelineTimeout));
+
             controlGroups.forEach(group => {
-                group.addEventListener('mouseenter', showTimeline);
-                group.addEventListener('mouseleave', hideTimeline);
+                group.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') showTimeline(); });
+                group.addEventListener('pointerleave', event => { if (event.pointerType === 'mouse') hideTimeline(); });
             });
             transportGroup.addEventListener('pointerdown', (event) => {
                 if (event.pointerType === 'mouse') return;
@@ -1832,7 +1894,9 @@
         }
 
         function updatePlaybackButtonAvailability() {
-            document.getElementById('svgExportBtn').disabled = totalIndices <= 0 || visualizationDatasetKey !== currentDatasetKey || Boolean(videoController?.isRecording);
+            const exportUnavailable = totalIndices <= 0 || Boolean(videoController?.isRecording);
+            document.getElementById('exportBtn').disabled = exportUnavailable;
+            document.getElementById('svgExportBtn').disabled = exportUnavailable;
             document.getElementById('playBtn').disabled = totalIndices <= 0;
             document.getElementById('timelineSlider').disabled = totalIndices <= 0;
             const atStart = totalIndices <= 0 || animationIndex <= 0.5;
@@ -1924,10 +1988,12 @@
             return false;
         }
 
-        function clearDataVisualization() {
+        function clearDataVisualization(nextDatasetKey = currentDatasetKey) {
             const playback = { ...datasetPlaybackState[currentDatasetKey] };
             if (isAnimating) toggleAnimation();
             datasetPlaybackState[currentDatasetKey] = playback;
+            currentDatasetKey = nextDatasetKey;
+            datasetLoader.clear();
             for (const object of [spiralMesh, spiralLine, endCapMesh, yearLabelsGroup, monthLabelsGroup,
                 tempGridGroup, tempLabelGroup, tempVerticalGroup]) {
                 if (object) { disposeHierarchy(object); scene.remove(object); }
@@ -1936,12 +2002,12 @@
             provisionalTip = null;
             tempGridGroup = tempLabelGroup = tempVerticalGroup = null;
             yearIndicatorMesh.visible = false;
-            currentDataText = '';
-            visualizationDatasetKey = null;
+            localSnapshot = null;
+            localRange = localTemperatureRange([], getLocalTemperatureMode());
             generatedGeometryData = null;
             seasonalColorModel = null;
             document.getElementById('legendCaption').textContent = '';
-            totalIndices = animationIndex = 0;
+            totalIndices = animationIndex = startYear = endYear = 0;
             timelineStops = [];
             for (const id of ['infoMonth', 'infoYear', 'timelineStart', 'timelineEnd']) document.getElementById(id).textContent = '--';
             document.getElementById('legendMarker').hidden = true;
@@ -1953,14 +2019,9 @@
             invalidateScene();
         }
 
-        function updateDataVisualization(rawDataOverride, { recenter = true } = {}) {
+        function updateDataVisualization(rawData = datasetLoader.readCurrentData(), { recenter = true } = {}) {
             const dataset = getActiveDataset();
-            const rawData = currentDatasetKey === 'local'
-                ? parseDatasetData(currentDataText, 'local', getLocalTemperatureMode())
-                : Array.isArray(rawDataOverride)
-                ? rawDataOverride
-                : parseDatasetData(currentDataText, currentDatasetKey);
-            if (!hasUsableData(rawData)) return false;
+            if (!hasRenderableData(rawData, dataset.preserveMonthlyGaps)) return false;
 
             const hasGaps = dataset.supportsInterpolation && checkForGaps(rawData);
             const interpRow = document.getElementById('interpolationRow');
@@ -1971,7 +2032,6 @@
                 ? interpolateSparseData(rawData)
                 : rawData;
 
-            if (!hasUsableData(processedData)) return false;
             if (currentDatasetKey === 'local') localRange = localTemperatureRange(processedData, getLocalTemperatureMode());
             yearIndicatorMesh.visible = document.getElementById('helpersToggle').checked;
             
@@ -1990,7 +2050,6 @@
             // Normalize display radii, leaving values and labeled reference ticks in their source units.
             datasetRadiusScale = CONFIG.outerRadius / getUnscaledSpiralRadius(getOuterRingValue(currentMaxAnomaly));
             seasonalColorModel = isDaily() ? null : createSeasonalColorModel(rawData);
-            visualizationDatasetKey = currentDatasetKey;
             createSpiral(processedData, recenter);
             if (seasonalColorModel) generatedGeometryData?.forEach(point => {
                 point.seasonalAnomaly = point.spiralMissing ? null : seasonalColorModel.anomalyAt(point.decimalYear);
@@ -2282,16 +2341,12 @@
 
 
             data.forEach((entry) => {
-                const sampleCount = Math.max(1, entry.anomalies.length);
                 entry.anomalies.forEach((anomaly, sampleIdx) => {
-                    const fraction = (entry.fractions && Number.isFinite(entry.fractions[sampleIdx]))
-                        ? entry.fractions[sampleIdx]
-                        : (sampleIdx / sampleCount);
                     const displayValue = (entry.displayValues && Number.isFinite(entry.displayValues[sampleIdx]))
                         ? entry.displayValues[sampleIdx]
                         : anomaly;
 
-                    const decimalYear = entry.year + fraction;
+                    const decimalYear = getObservationTime(entry, sampleIdx);
 
                     rawPoints.push(createSpiralPoint(decimalYear, anomaly, startYearData));
                     rawMetaData.push({ decimalYear, anomaly, displayValue });
@@ -2314,8 +2369,6 @@
             yearLabels.rotation.y = azimuthAngle;
             spiralHeight = (data[data.length-1].year - startYearData + 1) * CONFIG.heightPerYear;
             updateTemperatureVerticals(spiralHeight);
-
-            if (rawPoints.length < 2) return;
 
             const radii = [...rawMetaData.map(point => getSpiralRadius(point.anomaly)), ...getReferenceValues().map(getSpiralRadius)];
             monthlyLayout = graphLayout(Math.min(...radii), Math.max(...radii));

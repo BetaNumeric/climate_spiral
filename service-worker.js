@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "climate-spiral-";
-const CACHE_NAME = `${CACHE_PREFIX}v97`;
+const CACHE_NAME = `${CACHE_PREFIX}v104`;
 const REMOTE_CACHE_ORIGINS = new Set(["https://cdn.jsdelivr.net"]);
 const DATA_ASSETS = [
   "./data/GLB.Ts+dSST.txt",
@@ -18,40 +18,51 @@ const DATA_ASSETS = [
 ];
 
 const CORE_ASSETS = [
-  "./",
   "./index.html",
   "./styles.css",
   "./co2-data.mjs",
   "./dataset-display.mjs",
   "./datasets.mjs",
   "./dataset-loader.mjs",
+  "./dataset-picker.mjs",
+  "./auto-hide-controls.mjs",
   "./gistemp-data.mjs",
   "./era5-data.mjs",
   "./camera-controller.mjs",
   "./keyboard-shortcuts.mjs",
   "./timeline-controls.mjs",
   "./video-controller.mjs",
-  "./manifest.json",
   "./temperature-data.mjs",
   "./local-temperature-data.mjs",
   "./local-temperature-ui.mjs",
   "./station-temperature-data.mjs",
   "./country-temperature-data.mjs",
-  "./data/country-temperature/catalog.json",
   "./spiral-layout.mjs",
   "./spiral-geometry.mjs",
   "./spiral-line.mjs",
   "./spiral-colors.mjs",
   "./video-export.mjs",
   "./svg-export.mjs",
-  "./video-mux.mjs",
-  "./vendor/mediabunny/mediabunny.min.mjs",
   "./methane-data.mjs",
   "./sea-level-data.mjs",
   "./ocean-ph-data.mjs",
   "./sea-ice-data.mjs",
   "./sea-ice-volume-data.mjs",
   "./vendor/d3-dsv/dsv.mjs",
+  "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js",
+  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/exporters/GLTFExporter.js",
+  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/TextureUtils.js",
+  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/lines/LineSegments2.js",
+  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/lines/LineSegmentsGeometry.js",
+  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/lines/LineMaterial.js",
+];
+
+const OPTIONAL_ASSETS = [
+  "./manifest.json",
+  "./video-mux.mjs",
+  "./vendor/mediabunny/mediabunny.min.mjs",
+  "./data/country-temperature/catalog.json",
   ...DATA_ASSETS,
   "./icons/icon_32.png",
   "./icons/icon_192.png",
@@ -59,30 +70,16 @@ const CORE_ASSETS = [
   "./icons/settings.png",
   "./icons/info.png",
   "./icons/locate-fixed.svg",
-  "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js",
-  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/exporters/GLTFExporter.js",
-  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/lines/LineSegments2.js",
-  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/lines/LineSegmentsGeometry.js",
-  "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/lines/LineMaterial.js",
 ];
 
 const toAbsoluteUrl = (path) => new URL(path, self.location).toString();
+const APP_ROOT = new URL('./', self.location);
+const APP_SHELL = new URL('./index.html', self.location);
 const DATA_ASSET_URLS = new Set([...DATA_ASSETS, './data/era5-daily.json'].map(toAbsoluteUrl));
 const STATION_ASSET_PATH = new URL('./data/weather-stations/', self.location).pathname;
 const COUNTRY_ASSET_PATH = new URL('./data/country-temperature/', self.location).pathname;
 
-async function cacheCoreAssets(cache) {
-  await Promise.allSettled(
-    CORE_ASSETS.map(async (assetUrl) => {
-      const request = new Request(toAbsoluteUrl(assetUrl), { cache: "no-store" });
-      const response = await fetch(request);
-      if (response && response.ok) {
-        await cache.put(request, response);
-      }
-    })
-  );
-}
+const freshRequest = (path) => new Request(toAbsoluteUrl(path), { cache: "no-store" });
 
 function shouldCache(url, response) {
   if (!response || !response.ok) return false;
@@ -102,7 +99,7 @@ async function networkFirst(request, cache) {
     if (cached) return cached;
 
     if (request.mode === "navigate") {
-      const appShell = await cache.match(toAbsoluteUrl("./index.html"));
+      const appShell = await cache.match(APP_SHELL.href);
       if (appShell) return appShell;
     }
 
@@ -125,7 +122,9 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(CACHE_NAME);
-      await cacheCoreAssets(cache);
+      // Do not replace a working app shell with a partially downloaded one.
+      await cache.addAll(CORE_ASSETS.map(freshRequest));
+      await Promise.allSettled(OPTIONAL_ASSETS.map(path => cache.add(freshRequest(path))));
       await self.skipWaiting();
     })()
   );
@@ -155,6 +154,12 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     (async () => {
       const cache = await caches.open(CACHE_NAME);
+      if (request.mode === "navigate" && requestUrl.origin === APP_ROOT.origin
+          && (requestUrl.pathname === APP_ROOT.pathname || requestUrl.pathname === APP_SHELL.pathname)) {
+        // Keep the HTML and modules from the same installed version.
+        const appShell = await cache.match(APP_SHELL.href);
+        if (appShell) return appShell;
+      }
       if (request.mode === "navigate" || DATA_ASSET_URLS.has(requestUrl.toString())
           || (requestUrl.origin === self.location.origin && (requestUrl.pathname.startsWith(STATION_ASSET_PATH)
               || requestUrl.pathname.startsWith(COUNTRY_ASSET_PATH)))) {

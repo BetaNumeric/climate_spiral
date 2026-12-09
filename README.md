@@ -42,7 +42,7 @@ Temperature values default to anomalies relative to 1951-1980, except ERA5, whic
 
 ## Using the App
 
-The animation starts automatically. Use the controls and timeline at the bottom to pause, step through months, or jump to either end. Choose a dataset and switch between **Spiral** and **Unwrapped** at the top of Settings.
+The animation starts automatically. Use the controls and timeline at the bottom to pause, step through months, or jump to either end. Select the dataset title in the upper-left corner to switch datasets, or use **Dataset** in Settings. Switch between **Spiral** and **Unwrapped** at the top of Settings. With **View → Auto-Hide Controls**, each group fades in when the pointer approaches it or a control in it receives keyboard focus. On touch screens, tap the canvas to reveal them together.
 
 Select **Global Air Temperature** (ERA5) to switch between **Monthly** and **Daily**. Daily opens at the latest date, uses a thin line without smoothing, and steps one calendar day at a time. The daily playback speed is independent of the monthly speed and also applies to video exports.
 

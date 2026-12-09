@@ -10,11 +10,10 @@ const hooks = `
 window.interruptionTest = {
   ready: () => Boolean(spiralMesh && controls && timelineStops.length),
   prepare() {
-    const rows = currentDataText.split(/\\r?\\n/);
-    currentDataText = [rows[0], ...rows.filter(row => /^\\s*\\d{4}\\s/.test(row)).slice(-30)].join('\\n');
+    const rows = datasetLoader.current.input.split(/\\r?\\n/);
+    const sample = [rows[0], ...rows.filter(row => /^\\s*\\d{4}\\s/.test(row)).slice(-30)].join('\\n');
     document.getElementById('smoothSpiralToggle').checked = false;
-    if (isAnimating) toggleAnimation();
-    updateDataVisualization();
+    datasetLoader.tryApplyData(sample, datasetLoader.current.source);
     setPlaybackPosition(totalIndices);
     renderer.setPixelRatio(0.75);
     controls.enableDamping = false;

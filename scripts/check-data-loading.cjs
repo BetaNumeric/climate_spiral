@@ -12,10 +12,11 @@ window.dataTest = {
   ready: () => Boolean(controls),
   state: () => ({ mesh: spiralMesh?.uuid ?? null, count: timelineStops.length, playing: isAnimating,
     dataset: currentDatasetKey, index: animationIndex, total: totalIndices,
-    data: currentDataText, yearVisible: yearIndicatorMesh.visible }),
+    data: datasetLoader.current?.input ?? '', yearVisible: yearIndicatorMesh.visible }),
   reload: () => datasetLoader.loadBundled(),
   pause() { if (isAnimating) toggleAnimation(); },
-  seekEnd: () => setPlaybackPosition(totalIndices),
+    seekEnd: () => setPlaybackPosition(totalIndices),
+    rebuild() { updateDataVisualization(); setPlaybackPosition(totalIndices); },
   pixels() {
     renderer.render(scene, activeCamera);
     const canvas = document.createElement('canvas'); canvas.width = 320; canvas.height = 240;
@@ -46,7 +47,8 @@ async function assertEmpty(page) {
   assert.equal(state.data, '');
   assert.equal(state.playing, false);
   assert.equal(state.yearVisible, false);
-  for (const id of ['playBtn', 'stepBackBtn', 'stepForwardBtn', 'skipStartBtn', 'skipEndBtn', 'timelineSlider']) {
+  for (const id of ['playBtn', 'stepBackBtn', 'stepForwardBtn', 'skipStartBtn', 'skipEndBtn', 'timelineSlider',
+    'exportBtn', 'svgExportBtn', 'videoExportBtn', 'videoPreviewBtn']) {
     assert.equal(await page.locator('#' + id).isDisabled(), true, id);
   }
   for (const id of ['infoMonth', 'infoYear', 'timelineStart', 'timelineEnd']) {
@@ -103,6 +105,24 @@ async function assertEmpty(page) {
       assert.equal((await page.evaluate(() => dataTest.state())).playing, true);
 
       await page.evaluate(() => { dataTest.pause(); dataTest.seekEnd(); });
+      let releaseFailure;
+      const failedOcean = new Promise(resolve => { releaseFailure = resolve; });
+      await page.route('**/data/ocean-temperature.json', async route => {
+        await failedOcean;
+        await route.fulfill({ status: 503 });
+      });
+      await page.selectOption('#datasetSelect', 'ocean', { force: true });
+      await assertEmpty(page);
+      assert.equal(await page.locator('#fetchStatus').textContent(), 'Loading data...');
+      releaseFailure();
+      await page.waitForFunction(() => document.getElementById('fetchStatus').textContent === 'Data unavailable');
+      await assertEmpty(page);
+      assert.equal(await page.locator('#dataOrigin').textContent(), '(Load File / Fetch)');
+      await page.unroute('**/data/ocean-temperature.json');
+      await page.selectOption('#datasetSelect', 'temperature', { force: true });
+      await page.waitForFunction(() => dataTest.state().count > 1700);
+      assert.equal((await page.evaluate(() => dataTest.state())).playing, false);
+
       let releaseOcean, oceanRequested;
       const delayedOcean = new Promise(resolve => { releaseOcean = resolve; });
       const oceanStarted = new Promise(resolve => { oceanRequested = resolve; });
@@ -133,6 +153,13 @@ async function assertEmpty(page) {
       await page.waitForFunction(text => dataTest.state().data === text, imported);
       assert.equal((await page.evaluate(() => dataTest.state())).count, 2);
       assert.equal(await page.locator('#fetchStatus').textContent(), 'User File');
+      const validImport = await page.evaluate(() => dataTest.state());
+      await page.locator('#fileUpload').setInputFiles({ name: 'one-month.txt', mimeType: 'text/plain', buffer: Buffer.from('2025 123') });
+      await page.waitForFunction(() => document.getElementById('fetchStatus').textContent.includes('two connected observations'));
+      assert.deepEqual(await page.evaluate(() => dataTest.state()), validImport);
+      await page.evaluate(() => dataTest.rebuild());
+      assert.equal((await page.evaluate(() => dataTest.state())).count, 2);
+      assert.equal(await page.locator('#dataOrigin').textContent(), '(User File)');
 
       await page.selectOption('#datasetSelect', 'ocean', { force: true });
       await page.waitForFunction(() => dataTest.state().count > 2000);
@@ -142,7 +169,7 @@ async function assertEmpty(page) {
       assert.equal((await page.evaluate(() => dataTest.state())).mesh, validOcean.mesh);
       assert.deepEqual(errors, []);
       await context.close();
-      console.log(name + ': loading, recovery, rapid switches, playback restoration and imports passed');
+      console.log(name + ': loading, failed and rapid switches, playback restoration and imports passed');
     }
 
     const context = await browser.newContext();
@@ -165,6 +192,10 @@ async function assertEmpty(page) {
       'datasets.mjs', 'dataset-loader.mjs', 'gistemp-data.mjs']) {
       assert.equal(await page.evaluate(async asset => Boolean(await caches.match(new URL(asset, location.href))), asset), true, asset);
     }
+    assert.equal(await page.evaluate(async () => {
+      const { imports } = JSON.parse(document.querySelector('script[type="importmap"]').textContent);
+      return Boolean(await caches.match(imports['three/addons/'] + 'utils/TextureUtils.js'));
+    }), true, 'transitive exporter dependency');
     await context.setOffline(true);
     await page.reload();
     await page.waitForFunction(() => document.getElementById('timelineEnd').textContent !== '--');

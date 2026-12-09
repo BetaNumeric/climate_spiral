@@ -12,9 +12,9 @@ window.gestureTest = {
   prepare() {
     // A smaller real scene keeps native touch timing reliable under software rendering.
     document.getElementById('smoothSpiralToggle').checked = false;
-    const rows = currentDataText.split(/\\r?\\n/);
-    currentDataText = [rows[0], ...rows.filter(row => /^\\s*\\d{4}\\s/.test(row)).slice(-40)].join('\\n');
-    updateDataVisualization();
+    const rows = datasetLoader.current.input.split(/\\r?\\n/);
+    const sample = [rows[0], ...rows.filter(row => /^\\s*\\d{4}\\s/.test(row)).slice(-40)].join('\\n');
+    datasetLoader.tryApplyData(sample, datasetLoader.current.source);
     renderer.setPixelRatio(0.5);
     renderer.setSize(window.innerWidth, window.innerHeight);
     if (isAnimating) toggleAnimation();

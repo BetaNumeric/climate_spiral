@@ -23,7 +23,7 @@ window.renderTest = {
     front: Math.abs(controls.getPolarAngle() - Math.PI / 2) < 1e-4,
     recording: videoController.testRecording?.frameIndex, status: document.getElementById('videoExportStatus').textContent }; },
   fixture() {
-    updateDataVisualization(parseDatasetData(currentDataText, currentDatasetKey).slice(-4));
+    updateDataVisualization(datasetLoader.readCurrentData().slice(-4));
     setPlaybackPosition(totalIndices);
   }
 };

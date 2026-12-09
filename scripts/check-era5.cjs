@@ -22,7 +22,7 @@ const january = { ...published, monthly: Object.fromEntries(Object.entries(publi
 
 const hooks = `
 window.era5Test = {
-  ready: key => visualizationDatasetKey === key && timelineStops.length > 0,
+  ready: key => datasetLoader.current?.key === key && timelineStops.length > 0,
   seekDay: ordinal => setPlaybackPosition(timelineStops[ordinal]),
   framePlan: () => videoController.getFramePlan(),
   frame(mix = 0) {

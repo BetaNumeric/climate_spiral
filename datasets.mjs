@@ -1,7 +1,8 @@
 import { getTemperatureDataUrl, parseTemperatureData } from './temperature-data.mjs';
 import { parseGISSData } from './gistemp-data.mjs';
 import { ERA5_SOURCE_URL, ERA5_BASELINE, parseEra5Data, parseEra5DailyData } from './era5-data.mjs';
-import { parseCO2MonthlyData } from './co2-data.mjs';
+import { CO2_DATA_URL, parseCO2MonthlyData } from './co2-data.mjs';
+import { areAdjacentMonths } from './spiral-layout.mjs';
 import { SEA_ICE_VOLUME_SCALE } from './dataset-display.mjs';
 import { LOCAL_TEMPERATURE_SOURCE, parseLocalTemperatureData } from './local-temperature-data.mjs';
 import { STATION_SOURCE, parseStationTemperatureData } from './station-temperature-data.mjs';
@@ -23,7 +24,7 @@ const gistemp = {
 function gistempHemisphere(id, region, hemisphere) {
     return {
         ...gistemp, id, title: `${hemisphere} Hemisphere Temperature`, metricLabel: `${hemisphere} Hemisphere Anomaly`,
-        variantOf: 'temperature', snapshotOnly: true,
+        variantOf: 'temperature', variantLabel: `${hemisphere} Hemisphere`, snapshotOnly: true,
         localPath: `data/${region}.Ts+dSST.txt`, remoteUrl: `${gistempSource}tabledata_v4/${region}.Ts+dSST.txt`,
         sourceHref: `${gistempSource}data_v4.html`, parse: text => parseGISSData(text, region),
         description: `${hemisphere} Hemisphere surface temperature anomalies combining land air and ocean surface temperatures, relative to 1951-1980.`
@@ -46,7 +47,7 @@ export const DATASET_CONFIG = {
         supportsInterpolation: false, preserveMonthlyGaps: true, fileExtension: '.json',
         parse: (text, display = 'anomaly') => {
             try {
-                const snapshot = JSON.parse(text);
+                const snapshot = typeof text === 'string' ? JSON.parse(text) : text;
                 return snapshot.source === 'CRU-CY' ? parseCountryTemperatureData(snapshot, display)
                     : snapshot.adjustment === 'QCF' ? parseStationTemperatureData(snapshot, display) : parseLocalTemperatureData(snapshot, display);
             } catch { return []; }
@@ -58,7 +59,7 @@ export const DATASET_CONFIG = {
     temperaturesouth: gistempHemisphere('temperaturesouth', 'SH', 'Southern'),
     era5,
     era5daily: {
-        ...era5, id: 'era5daily', variantOf: 'era5', cadence: 'daily',
+        ...era5, id: 'era5daily', variantOf: 'era5', variantLabel: 'Daily', cadence: 'daily',
         title: 'Global Air Temperature (Daily)', localPath: 'data/era5-daily.json', parse: parseEra5DailyData,
         description: `Daily global ERA5 air temperature anomalies, relative to ${ERA5_BASELINE}. Recent values may be revised. Contains modified Copernicus Climate Change Service information.`
     },
@@ -160,7 +161,7 @@ export const DATASET_CONFIG = {
         title: "Global CO2",
         metricLabel: "CO2",
         localPath: "data/co2_mm_mlo.txt",
-        remoteUrl: "https://gml.noaa.gov/webdata/ccgg/trends/co2/co2_mm_mlo.txt",
+        remoteUrl: CO2_DATA_URL,
         sourceLabel: "NOAA GML",
         sourceHref: "https://gml.noaa.gov/ccgg/trends/mlo.html",
         supportsInterpolation: false,
@@ -219,4 +220,21 @@ export function hasUsableData(data) {
             && Array.isArray(entry.anomalies)
             && entry.anomalies.some(Number.isFinite);
     });
+}
+
+export function getObservationTime(entry, index) {
+    const fraction = entry.fractions?.[index];
+    return entry.year + (Number.isFinite(fraction) ? fraction : index / entry.anomalies.length);
+}
+
+export function hasRenderableData(data, preserveMonthlyGaps = false) {
+    let previous = NaN;
+    for (const entry of data) {
+        for (let index = 0; index < entry.anomalies.length; index++) {
+            const time = Number.isFinite(entry.anomalies[index]) ? getObservationTime(entry, index) : NaN;
+            if (time > previous && (!preserveMonthlyGaps || areAdjacentMonths(previous, time))) return true;
+            previous = time;
+        }
+    }
+    return false;
 }

@@ -12,14 +12,13 @@ function deferred() {
     return { promise, resolve, reject };
 }
 function harness(options = {}) {
-    let key = 'temperature', hasData = false;
+    let key = 'temperature';
     const data = [], statuses = [], sources = [], requests = [], localCalls = [];
     const loader = createDatasetLoader({
         getActiveDatasetKey: () => key,
-        onData: (...args) => { data.push(args); hasData = true; return true; },
+        onData: record => { data.push(record); return true; },
         onStatus: (...args) => statuses.push(args),
         onSource: source => sources.push(source),
-        hasData: () => hasData,
         localData: {
             activate: async () => { localCalls.push('activate'); },
             refresh: async () => { localCalls.push('refresh'); },
@@ -42,7 +41,9 @@ test('bundled loading passes parsed data and source through one completion callb
     assert.equal(h.requests[0].url, DATASET_CONFIG.temperature.localPath);
     assert.equal(h.requests[0].cache, 'no-store');
     assert.equal(h.requests[0].signal.aborted, false);
-    assert.deepEqual(h.data, [[parseDatasetData(valid, 'temperature'), valid, 'Local Data', 'temperature']]);
+    assert.deepEqual(h.data, [{ data: parseDatasetData(valid, 'temperature'), input: valid,
+        source: 'Local Data', key: 'temperature', display: undefined }]);
+    assert.equal(h.loader.current, h.data[0]);
     assert.deepEqual(h.statuses, [['Loading data...'], ['Local Data', '#2ecc71', 3000]]);
 });
 
@@ -87,14 +88,14 @@ test('a newer request aborts the old HTTP request and keeps its own completion i
     const pending = deferred();
     let first = true;
     const h = harness({ fetchData: () => { if (first) { first = false; return pending.promise; }
-        return Promise.resolve(response('2026 150')); } });
+        return Promise.resolve(response('2026 150 151')); } });
     const older = h.loader.loadBundled();
     await h.loader.loadBundled();
     assert.equal(h.requests[0].signal.aborted, true);
     pending.resolve(response());
     await older;
     assert.equal(h.data.length, 1);
-    assert.equal(h.data[0][1], '2026 150');
+    assert.equal(h.data[0].input, '2026 150 151');
     assert.equal(h.status(), 'Local Data');
 });
 
@@ -116,7 +117,7 @@ test('remote fetch succeeds directly without trying the proxy', async () => {
     assert.equal(h.requests.length, 1);
     assert.equal(h.requests[0].url, DATASET_CONFIG.temperature.remoteUrl);
     assert.equal(h.requests[0].cache, 'no-store');
-    assert.equal(h.data[0][2], 'NASA GISS direct');
+    assert.equal(h.data[0].source, 'NASA GISS direct');
     assert.equal(h.status(), 'Success!');
 });
 
@@ -128,7 +129,7 @@ test('pH refreshes the published snapshot without exposing credentials or using 
     assert.equal(h.requests.length, 1);
     assert.equal(h.requests[0].url, 'data/ocean-ph.json');
     assert.equal(h.requests[0].cache, 'no-store');
-    assert.equal(h.data[0][2], 'Published Snapshot');
+    assert.equal(h.data[0].source, 'Published Snapshot');
     assert.equal(h.status(), 'Success!');
 });
 
@@ -144,7 +145,7 @@ test('failed pH refresh preserves data without sending the snapshot through an e
         assert.equal(h.requests.length, 2);
         assert.ok(h.requests.every(request => request.url === 'data/ocean-ph.json'));
         assert.equal(h.data.length, 1);
-        assert.equal(h.data[0][1], text);
+        assert.equal(h.data[0].input, text);
         assert.equal(h.status(), 'Fetch Failed');
     }
 });
@@ -157,7 +158,7 @@ test('remote HTTP errors and unusable responses retry the encoded source URL thr
         await h.loader.fetchLatest();
         assert.equal(h.requests.length, 2);
         assert.equal(h.requests[1].url, 'https://corsproxy.io/?' + encodeURIComponent(DATASET_CONFIG.temperature.remoteUrl));
-        assert.equal(h.data[0][2], 'NASA GISS via proxy');
+        assert.equal(h.data[0].source, 'NASA GISS via proxy');
         assert.deepEqual(h.statuses.map(status => status[0]), ['Fetching Global Temperature...', 'Trying Proxy...', 'Success!']);
     }
 });
@@ -178,7 +179,7 @@ test('a direct request timeout still permits the proxy retry', async () => {
 
 test('failed direct and proxy requests preserve data and report failure', async () => {
     const h = harness({ fetchData: async () => response('', 500) });
-    h.loader.applyText(valid, 'Existing data');
+    assert.equal(h.loader.tryApplyData(valid, 'Existing data'), null);
     await h.loader.fetchLatest();
     assert.equal(h.requests.length, 2);
     assert.equal(h.data.length, 1);
@@ -204,8 +205,8 @@ test('multi-file remote helpers use the same cancellable no-store transport', as
     await h.loader.fetchLatest();
     assert.equal(h.requests.length, 12);
     assert.ok(h.requests.every(request => request.cache === 'no-store' && !request.signal.aborted));
-    assert.equal(h.data[0][2], 'NOAA/NSIDC direct');
-    assert.deepEqual(h.data[0][0], parseDatasetData(JSON.stringify(bundle), 'arctic'));
+    assert.equal(h.data[0].source, 'NOAA/NSIDC direct');
+    assert.deepEqual(h.data[0].data, parseDatasetData(JSON.stringify(bundle), 'arctic'));
 });
 
 test('cancelling a multi-file remote helper stops subsequent HTTP requests', async () => {
@@ -223,7 +224,7 @@ test('cancelling a multi-file remote helper stops subsequent HTTP requests', asy
 test('file imports distinguish valid data, invalid data and file read failures', async () => {
     const h = harness();
     await h.loader.loadFile({ text: async () => valid });
-    assert.equal(h.data[0][2], 'User File');
+    assert.equal(h.data[0].source, 'User File');
     assert.deepEqual(h.statuses.at(-1), ['User File', '#2ecc71', 3000]);
     await h.loader.loadFile({ text: async () => 'not data' });
     assert.equal(h.status(), 'Invalid Data');
@@ -232,17 +233,41 @@ test('file imports distinguish valid data, invalid data and file read failures',
     assert.equal(h.data.length, 1);
 });
 
+test('one observation cannot replace the last accepted input or its rebuild data', async () => {
+    const h = harness();
+    await h.loader.loadBundled();
+    const saved = h.loader.current;
+    await h.loader.loadFile({ text: async () => '2025 123' });
+    assert.equal(h.status(), 'At least two connected observations are needed.');
+    assert.equal(h.data.length, 1);
+    assert.equal(h.loader.current, saved);
+    assert.equal(h.loader.readCurrentData(), saved.data);
+    h.loader.clear();
+    assert.equal(h.loader.current, null);
+    assert.deepEqual(h.loader.readCurrentData(), []);
+});
+
+test('a different dataset never exposes the previous dataset as loaded data', async () => {
+    const h = harness({ fetchData: async url => url === DATASET_CONFIG.co2.localPath ? response('', 503) : response() });
+    await h.loader.loadBundled();
+    h.select('co2');
+    assert.equal(h.loader.current, null);
+    await h.loader.loadBundled();
+    assert.equal(h.status(), 'Data unavailable');
+    assert.deepEqual(h.sources, ['Load File / Fetch']);
+});
+
 test('a pending file read cannot replace a later import or a different dataset', async () => {
     for (const switchDataset of [false, true]) {
         const pending = deferred();
         const h = harness();
         const older = h.loader.loadFile({ text: () => pending.promise });
         if (switchDataset) h.select('co2');
-        else await h.loader.loadFile({ text: async () => '2026 150' });
+        else await h.loader.loadFile({ text: async () => '2026 150 151' });
         pending.resolve(valid);
         await older;
         assert.equal(h.data.length, switchDataset ? 0 : 1);
-        if (!switchDataset) assert.equal(h.data[0][1], '2026 150');
+        if (!switchDataset) assert.equal(h.data[0].input, '2026 150 151');
     }
 });
 
@@ -260,11 +285,12 @@ test('local activation, refresh and import remain delegated to the local-data co
 
 test('parser failures are rejected but scene callback errors are not masked', () => {
     const h = harness();
-    assert.equal(h.loader.applyText(null, 'Invalid input'), false);
-    assert.equal(h.loader.applyText(valid, 'Wrong dataset', 'co2'), false);
+    assert.equal(h.loader.tryApplyData(null, 'Invalid input'), 'Invalid Data');
+    assert.equal(h.loader.tryApplyData(valid, 'Wrong dataset', 'co2'), 'Invalid Data');
     assert.equal(h.data.length, 0);
     const broken = harness({ onData: () => { throw new Error('Scene error'); } });
-    assert.throws(() => broken.loader.applyText(valid, 'Valid input'), /Scene error/);
+    assert.throws(() => broken.loader.tryApplyData(valid, 'Valid input'), /Scene error/);
+    assert.equal(broken.loader.current, null);
 });
 
 test('completion callbacks can start a newer load without older status or cleanup affecting it', async () => {
@@ -274,7 +300,7 @@ test('completion callbacks can start a newer load without older status or cleanu
         onData: () => { if (!newer) newer = h.loader.loadBundled(); return true; } });
     await h.loader.loadBundled();
     assert.equal(h.status(), 'Loading data...');
-    pending.resolve(response('2026 150'));
+    pending.resolve(response('2026 150 151'));
     await newer;
     assert.equal(h.status(), 'Local Data');
 });

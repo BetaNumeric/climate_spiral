@@ -28,8 +28,8 @@ img {
 
 /* Icons */
 .icon-btn {
-    width: 40px;
-    height: 40px;
+    width: var(--control-size, 40px);
+    height: var(--control-size, 40px);
     padding: 0;
     border-radius: 50%;
     background: #333;
@@ -144,8 +144,12 @@ img {
 
 /* Bottom Controls Wrapper */
 #bottomWrapper {
+    --control-size: 40px;
+    --control-gap: 10px;
+    --controls-height: var(--control-size);
+    --controls-inset: calc(20px + env(safe-area-inset-bottom, 0px));
     position: absolute;
-    bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+    bottom: var(--controls-inset);
     left: 20px;
     right: 20px;
     display: flex;
@@ -155,16 +159,16 @@ img {
     pointer-events: none; 
     gap: 15px;
     z-index: 20;
-    height: 40px; /* Explicit height for alignment */
+    height: var(--controls-height);
 }
 
 /* Timeline Container - Fluid Width */
 #timelineContainer {
     position: absolute;
     bottom: 0;
-    left: 155px;
-    right: 105px;
-    height: 40px;
+    left: calc(3 * var(--control-size) + 2 * var(--control-gap) + 15px);
+    right: calc(2 * var(--control-size) + var(--control-gap) + 15px);
+    height: var(--control-size);
     
     background: rgba(0, 0, 0, 0.8);
     padding: 0 15px;
@@ -211,7 +215,7 @@ img {
     position: absolute;
     bottom: 0;
     display: flex;
-    gap: 10px;
+    gap: var(--control-gap);
     pointer-events: auto;
     z-index: 25;
 }
@@ -224,12 +228,111 @@ img {
     right: 0;
 }
 
+#datasetHeader {
+    --title-top: calc(8px + env(safe-area-inset-top, 0px));
+    --title-bottom-clearance: calc(70px + env(safe-area-inset-bottom, 0px));
+    position: absolute;
+    top: var(--title-top);
+    left: max(20px, calc(8px + env(safe-area-inset-left, 0px)));
+    right: max(20px, calc(8px + env(safe-area-inset-right, 0px)));
+    max-height: calc(100dvh - var(--title-top) - var(--title-bottom-clearance));
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    pointer-events: none;
+    z-index: 26;
+}
+#datasetHeader[hidden] { display: none; }
+#datasetHeader, #transportGroup, #buttonGroup { transition: opacity 0.18s ease; }
+#datasetHeader.control-hidden, #bottomWrapper .control-hidden { opacity: 0; }
+#datasetHeader.control-hidden *, #bottomWrapper .control-hidden *,
+#bottomWrapper.auto-hide-active #transportGroup, #bottomWrapper.auto-hide-active #buttonGroup { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+    #datasetHeader, #transportGroup, #buttonGroup, #timelineContainer { transition: none; }
+}
+.dataset-heading { flex: 0 0 auto; max-width: min(100%, 22rem); margin: 0; }
+#datasetBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    max-width: 100%;
+    min-height: 40px;
+    padding: 6px 4px 6px 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: #ddd;
+    font: 600 1rem/1.3 'Inter', 'Segoe UI', sans-serif;
+    text-align: left;
+    overflow-wrap: anywhere;
+    pointer-events: auto;
+    cursor: pointer;
+}
+#datasetBtn:hover, #datasetBtn[aria-expanded="true"] { color: #fff; }
+#datasetBtn:focus-visible { outline: 1px solid #aebdef; outline-offset: 3px; }
+#datasetBtn:disabled { opacity: 0.45; cursor: default; }
+#datasetBtn .chevron { flex: 0 0 auto; width: 6px; height: 6px; color: #aaa; }
+#datasetBtn[aria-expanded="true"] .chevron { transform: translateY(2px) rotate(225deg); }
+
+#datasetMenu {
+    box-sizing: border-box;
+    width: min(248px, 100%);
+    max-height: 352px;
+    padding: 4px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    scrollbar-width: thin;
+    scrollbar-color: #555 transparent;
+    border: 1px solid #333;
+    border-radius: 8px;
+    background: #141414;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+    pointer-events: auto;
+}
+#datasetMenu[hidden] { display: none; }
+
+.dataset-option {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 12px;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 34px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: #eee;
+    font: inherit;
+    font-size: 0.875rem;
+    line-height: 1.3;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    touch-action: pan-y;
+}
+.dataset-variant { padding-inline-start: 22px; color: #bbb; }
+.dataset-option[aria-checked="true"] { background: #282828; color: #fff; }
+.dataset-option:hover { background: #333; }
+.dataset-option:focus-visible { outline: 1px solid #aebdef; outline-offset: -1px; }
+.dataset-option[aria-checked="true"]::after {
+    content: "";
+    justify-self: center;
+    width: 5px;
+    height: 9px;
+    border: solid #aebdef;
+    border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
+}
+
 @media (max-width: 700px) {
     #bottomWrapper {
-        bottom: max(8px, env(safe-area-inset-bottom, 0px));
+        --controls-inset: max(8px, env(safe-area-inset-bottom, 0px));
+        --controls-height: 92px;
         left: 12px;
         right: 12px;
-        height: 92px;
     }
 
     #timelineContainer,
@@ -240,13 +343,17 @@ img {
         right: 0;
     }
 
+    #datasetHeader {
+        --title-bottom-clearance: calc(50px + max(8px, env(safe-area-inset-bottom, 0px)));
+        left: max(12px, calc(8px + env(safe-area-inset-left, 0px)));
+        right: max(12px, calc(8px + env(safe-area-inset-right, 0px)));
+    }
+    body.timeline-visible #datasetHeader { --title-bottom-clearance: calc(102px + max(8px, env(safe-area-inset-bottom, 0px))); }
+    .dataset-option { min-height: 40px; }
 }
 
 @media (max-width: 380px) {
-    #transportGroup,
-    #buttonGroup {
-        gap: 7px;
-    }
+    #bottomWrapper { --control-gap: 7px; }
 }
 
 /* Range Slider Styling */
@@ -371,7 +478,7 @@ a:hover { text-decoration: underline; }
 
 .info-details-toggle:hover { color: #fff; }
 
-.info-details-toggle .chevron {
+.chevron {
     width: 8px;
     height: 8px;
     border-right: 2px solid currentColor;

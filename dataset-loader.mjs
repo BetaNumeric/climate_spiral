@@ -1,13 +1,17 @@
-import { getDatasetByKey, hasUsableData, parseDatasetData } from './datasets.mjs';
+import { getDatasetByKey, hasRenderableData, hasUsableData, parseDatasetData } from './datasets.mjs';
 
 const SUCCESS_COLOR = '#2ecc71';
 const ERROR_COLOR = '#e74c3c';
+const INVALID_DATA = 'Invalid Data';
+const SPARSE_DATA = 'At least two connected observations are needed.';
 
 export function createDatasetLoader({
-    getActiveDatasetKey, onData, onStatus, onSource, hasData, localData,
+    getActiveDatasetKey, onData, onStatus, onSource, localData, getLocalTemperatureDisplay = () => 'anomaly',
     fetchData = fetch, timeoutMs = 30000
 }) {
     let activeRequest = null;
+    let committed = null;
+    const current = () => committed?.key === getActiveDatasetKey() ? committed : null;
 
     function cancel() {
         activeRequest?.controller.abort();
@@ -29,13 +33,31 @@ export function createDatasetLoader({
         if (activeRequest === request) activeRequest = null;
     }
 
-    function applyText(text, source, key = getActiveDatasetKey()) {
-        if (key !== getActiveDatasetKey()) return false;
+    function tryApplyData(input, source, key = getActiveDatasetKey()) {
+        if (key !== getActiveDatasetKey()) return INVALID_DATA;
+        const display = key === 'local' ? getLocalTemperatureDisplay() : undefined;
         let data;
-        try { data = parseDatasetData(text, key); }
-        catch { return false; }
-        if (!hasUsableData(data)) return false;
-        return onData(data, text, source, key);
+        try { data = parseDatasetData(input, key, display); }
+        catch { return INVALID_DATA; }
+        if (!hasUsableData(data)) return INVALID_DATA;
+        if (!hasRenderableData(data, getDatasetByKey(key).preserveMonthlyGaps)) return SPARSE_DATA;
+        const record = { key, input, data, display, source };
+        if (!onData(record)) return INVALID_DATA;
+        if (key === getActiveDatasetKey()) committed = record;
+        return null;
+    }
+
+    function readCurrentData() {
+        const record = current();
+        if (!record) return [];
+        if (record.key === 'local') {
+            const display = getLocalTemperatureDisplay();
+            if (display !== record.display) {
+                record.data = parseDatasetData(record.input, record.key, display);
+                record.display = display;
+            }
+        }
+        return record.data;
     }
 
     async function fetchText(url, request, timed = false) {
@@ -65,12 +87,13 @@ export function createDatasetLoader({
             const dataset = getDatasetByKey(request.key);
             const text = await fetchText(dataset.localPath, request);
             if (!isCurrent(request)) return;
-            if (!applyText(text, 'Local Data', request.key)) throw new Error('No usable records');
+            const error = tryApplyData(text, 'Local Data', request.key);
+            if (error) throw new Error(error);
             if (isCurrent(request)) onStatus('Local Data', SUCCESS_COLOR, 3000);
         } catch {
             if (!isCurrent(request)) return;
             onStatus('Data unavailable', ERROR_COLOR);
-            if (!hasData()) onSource('Load File / Fetch');
+            if (!current()) onSource('Load File / Fetch');
         } finally {
             finish(request);
         }
@@ -91,7 +114,8 @@ export function createDatasetLoader({
                     const text = await (dataset.fetchRemote ? dataset.fetchRemote(fetchSource) : fetchSource(directUrl));
                     if (!isCurrent(request)) return;
                     const source = dataset.snapshotOnly ? 'Published Snapshot' : dataset.sourceLabel + (proxy ? ' via proxy' : ' direct');
-                    if (!applyText(text, source, request.key)) throw new Error('No usable records');
+                    const error = tryApplyData(text, source, request.key);
+                    if (error) throw new Error(error);
                     if (isCurrent(request)) onStatus('Success!', SUCCESS_COLOR, 3000);
                     return;
                 } catch {
@@ -116,13 +140,17 @@ export function createDatasetLoader({
             }
             if (!isCurrent(request)) return;
             if (request.key === 'local') return await localData.importSnapshot(text);
-            const applied = applyText(text, 'User File', request.key);
-            if (isCurrent(request)) onStatus(applied ? 'User File' : 'Invalid Data',
-                applied ? SUCCESS_COLOR : ERROR_COLOR, applied ? 3000 : 0);
+            const error = tryApplyData(text, 'User File', request.key);
+            if (isCurrent(request)) onStatus(error ?? 'User File',
+                error ? ERROR_COLOR : SUCCESS_COLOR, error ? 0 : 3000);
         } finally {
             finish(request);
         }
     }
 
-    return { applyText, loadBundled, fetchLatest, loadFile, cancel };
+    return {
+        get current() { return current(); },
+        clear() { committed = null; },
+        tryApplyData, readCurrentData, loadBundled, fetchLatest, loadFile, cancel
+    };
 }

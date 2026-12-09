@@ -21,34 +21,34 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
 
-      - name: Download latest Mauna Loa CO2 data
-        run: |
-          curl --fail --location --silent --show-error \
-            "https://gml.noaa.gov/webdata/ccgg/trends/co2/co2_mm_mlo.txt" \
-            --output data/co2_mm_mlo.txt
-
-      - name: Download and validate ocean temperature data
-        run: node scripts/update-ocean-data.mjs
-
-      - name: Download and validate land temperature data
-        run: node scripts/update-land-data.mjs
-
-      - name: Download and validate sea ice data
-        run: node scripts/update-sea-ice-data.mjs
-
-      - name: Download and validate Arctic sea ice volume data
-        run: node scripts/update-sea-ice-volume-data.mjs
-
-      - name: Download and validate global methane data
-        run: node scripts/update-methane-data.mjs
-
-      - name: Download and validate global sea level data
-        run: node scripts/update-sea-level-data.mjs
-
-      - name: Check for updated snapshots
+      - name: Download and stage validated snapshots
         id: snapshots
         run: |
-          git add -- data/co2_mm_mlo.txt data/ch4_mm_gl.txt data/global-sea-level.json data/ocean-temperature.json data/land-temperature.json data/sea-ice-north.json data/sea-ice-south.json data/piomas-monthly.txt
+          failed=false
+          update() {
+            local source="$1"
+            shift
+            echo "::group::Update ${source}"
+            if node "scripts/update-${source}-data.mjs"; then
+              git add -- "$@"
+            else
+              # Work from the checked-out copies if an updater failed after a partial write.
+              git restore --worktree -- "$@"
+              echo "::error title=${source} update failed::Kept the previous snapshot."
+              failed=true
+            fi
+            echo "::endgroup::"
+          }
+
+          update co2 data/co2_mm_mlo.txt
+          update ocean data/ocean-temperature.json
+          update land data/land-temperature.json
+          update sea-ice data/sea-ice-north.json data/sea-ice-south.json
+          update sea-ice-volume data/piomas-monthly.txt
+          update methane data/ch4_mm_gl.txt
+          update sea-level data/global-sea-level.json
+
+          echo "failed=$failed" >> "$GITHUB_OUTPUT"
           if git diff --cached --quiet; then
             echo "No data changes."
             exit 0
@@ -71,3 +71,7 @@ jobs:
           git commit -m "Update climate data"
           git pull --rebase
           git push
+
+      - name: Report failed sources
+        if: steps.snapshots.outputs.failed == 'true'
+        run: exit 1

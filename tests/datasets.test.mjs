@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { DATASET_CONFIG, getDatasetByKey, getDatasetPresentation, hasUsableData, parseDatasetData } from '../datasets.mjs';
+import { DATASET_CONFIG, getDatasetByKey, getDatasetPresentation, hasRenderableData, hasUsableData, parseDatasetData } from '../datasets.mjs';
 import { isGistempTable, parseGISSData } from '../gistemp-data.mjs';
 import { parseEra5Data, parseEra5DailyData } from '../era5-data.mjs';
 import { parseCO2MonthlyData } from '../co2-data.mjs';
@@ -112,6 +112,7 @@ test('local snapshots select the correct parser for reanalysis, stations and cou
     const data = parseDatasetData(JSON.stringify(snapshot), 'local');
     assert.ok(hasUsableData(data));
     assert.deepEqual(data, parseLocalTemperatureData(snapshot));
+    assert.deepEqual(parseDatasetData(snapshot, 'local', 'temperature'), parseLocalTemperatureData(snapshot, 'temperature'));
     assert.deepEqual(parseDatasetData('not JSON', 'local'), []);
 });
 
@@ -133,4 +134,15 @@ test('usable-data checks require at least one finite monthly value and year', ()
         assert.equal(hasUsableData(data), false);
     }
     assert.equal(hasUsableData([{ year: 2025, anomalies: [NaN, 1] }]), true);
+});
+
+test('a line requires two distinct observations, respecting preserved calendar gaps', () => {
+    assert.equal(hasRenderableData([{ year: 2025, anomalies: [1] }]), false);
+    assert.equal(hasRenderableData([{ year: 2025, anomalies: [1, 2], fractions: [0, 0] }]), false);
+    assert.equal(hasRenderableData([{ year: 2025, anomalies: [NaN, 1] }]), false);
+    const isolated = [{ year: 2025, anomalies: [1, 2], fractions: [0, 2 / 12] }];
+    assert.equal(hasRenderableData(isolated, true), false);
+    assert.equal(hasRenderableData(isolated), true);
+    assert.equal(hasRenderableData([{ year: 2025, anomalies: [1], fractions: [11 / 12] },
+        { year: 2026, anomalies: [2], fractions: [0] }], true), true);
 });

@@ -1,3 +1,4 @@
+export const CO2_DATA_URL = 'https://gml.noaa.gov/webdata/ccgg/trends/co2/co2_mm_mlo.txt';
 export const CO2_BASELINE_PPM = 280;
 export const CO2_RING_STEP_PPM = 50;
 export const CO2_REFERENCE_RINGS_PPM = [330, 380, 430];
