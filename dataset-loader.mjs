@@ -79,20 +79,22 @@ export function createDatasetLoader({
         }
     }
 
-    async function loadBundled() {
+    async function loadBundled({ loadLocalSnapshot } = {}) {
         const request = begin();
+        const publishedLocal = request.key === 'local' && loadLocalSnapshot;
         try {
-            if (request.key === 'local') return await localData.activate();
+            if (request.key === 'local' && !publishedLocal) return await localData.activate();
             onStatus('Loading data...');
-            const dataset = getDatasetByKey(request.key);
-            const text = await fetchText(dataset.localPath, request);
+            const input = publishedLocal
+                ? await publishedLocal(request.controller.signal)
+                : await fetchText(getDatasetByKey(request.key).localPath, request);
             if (!isCurrent(request)) return;
-            const error = tryApplyData(text, 'Local Data', request.key);
+            const error = tryApplyData(input, publishedLocal ? 'Published Snapshot' : 'Local Data', request.key);
             if (error) throw new Error(error);
             if (isCurrent(request)) onStatus('Local Data', SUCCESS_COLOR, 3000);
-        } catch {
+        } catch (error) {
             if (!isCurrent(request)) return;
-            onStatus('Data unavailable', ERROR_COLOR);
+            onStatus(publishedLocal && error.name !== 'TypeError' ? error.message : 'Data unavailable', ERROR_COLOR);
             if (!current()) onSource('Load File / Fetch');
         } finally {
             finish(request);

@@ -64,7 +64,7 @@ test('a successful install caches active dependencies and only clears older app 
     for (const asset of ['data/NH.Ts+dSST.txt', 'data/SH.Ts+dSST.txt', 'data/country-temperature/catalog.json',
         'data/piomas-monthly.txt', 'data/ocean-ph.json', 'data/era5-temperature.json', 'data/sea-ice-north.json',
         'data/sea-ice-south.json', 'datasets.mjs', 'dataset-loader.mjs', 'dataset-picker.mjs',
-        'auto-hide-controls.mjs', 'gistemp-data.mjs', 'era5-data.mjs', 'svg-export.mjs']) {
+        'auto-hide-controls.mjs', 'embed-config.mjs', 'gistemp-data.mjs', 'era5-data.mjs', 'svg-export.mjs']) {
         assert(requests.includes(root + asset), asset);
     }
     assert(requests.some(url => url.endsWith('/utils/TextureUtils.js')));

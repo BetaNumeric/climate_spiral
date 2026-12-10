@@ -47,6 +47,25 @@ test('bundled loading passes parsed data and source through one completion callb
     assert.deepEqual(h.statuses, [['Loading data...'], ['Local Data', '#2ecc71', 3000]]);
 });
 
+test('an unfinished published local startup cannot replace a subsequently selected dataset', async () => {
+    const h = harness();
+    const pending = deferred();
+    let signal;
+    h.select('local');
+    const startup = h.loader.loadBundled({ loadLocalSnapshot: value => {
+        signal = value;
+        return pending.promise;
+    } });
+    h.select('temperature');
+    await h.loader.loadBundled();
+    assert.equal(signal.aborted, true);
+    pending.resolve({});
+    await startup;
+    assert.equal(h.data.length, 1);
+    assert.equal(h.loader.current.key, 'temperature');
+    assert.deepEqual(h.localCalls, []);
+});
+
 test('HTTP failures and invalid bundled data leave the empty viewer ready for manual loading', async () => {
     for (const fetchData of [async () => response('', 404), async () => response('<html>Error</html>'),
         async () => { throw new Error('Offline'); }]) {

@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "climate-spiral-";
-const CACHE_NAME = `${CACHE_PREFIX}v104`;
+const CACHE_NAME = `${CACHE_PREFIX}v109`;
 const REMOTE_CACHE_ORIGINS = new Set(["https://cdn.jsdelivr.net"]);
 const DATA_ASSETS = [
   "./data/GLB.Ts+dSST.txt",
@@ -25,6 +25,7 @@ const CORE_ASSETS = [
   "./datasets.mjs",
   "./dataset-loader.mjs",
   "./dataset-picker.mjs",
+  "./embed-config.mjs",
   "./auto-hide-controls.mjs",
   "./gistemp-data.mjs",
   "./era5-data.mjs",

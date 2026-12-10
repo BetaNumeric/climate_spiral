@@ -2,7 +2,7 @@
 
 Explore monthly climate measurements in an interactive 3D spiral. Each turn represents one year; distance from the center and color show the selected value. Switch to **Unwrapped** to compare the months of different years as stacked lines.
 
-[Open the live app](https://betanumeric.github.io/climate_spiral/)
+[Open the live app](https://www.climatespiral.com/)
 
 ## Examples
 
@@ -73,6 +73,26 @@ Video is rendered locally in your browser and downloads automatically. The **Mon
 Advanced video settings offer Full HD landscape, portrait, square, current-window, and custom resolutions, plus an optional legend. You can build a camera path from top, front, and right views of either layout, insert timed pauses, and preview the path before recording. The browser pauses an export while its tab is hidden and resumes when you return. High resolutions need more GPU and encoding resources; keep the window size unchanged during recording.
 
 The default path draws in Spiral Top, pauses for one second, moves to Spiral Front over two seconds, and pauses again. All camera steps remain editable.
+
+## Embedding
+
+On the hosted app, choose a public dataset and open **Settings → Export → Embed**. Set the size, background, controls, and annotations, then copy the generated iframe. The size sets the maximum width and aspect ratio, so the iframe still shrinks to fit narrower pages. The code updates automatically until you edit it. **Update Code** regenerates it from your settings without erasing your edits if generation fails. The embed uses the current dataset, layout, color mode, and closest camera preset.
+
+Local Temperature embeds support public weather stations and country averages. Load the record first, then generate the embed. The iframe URL uses `dataset=local` with a `station` ID or `country` code and preserves the anomaly or temperature display. Coordinate-based estimates and imported files aren't shared.
+
+**Spiral only** is the default. Choose **Full app** to include the dataset picker, Settings, and exports while keeping the same starting view and background. For hand-written URLs, use `embed=full` instead of `embed=1`. Playback controls stay available in Full app mode. Features such as device location and clipboard access depend on the embedding site's permissions and the browser.
+
+```html
+<iframe
+  src="https://www.climatespiral.com/?embed=1&amp;dataset=temperature&amp;layout=spiral&amp;view=top&amp;play=0"
+  title="Global Temperature | Climate Spiral"
+  loading="lazy"
+  width="640" height="480"
+  style="display: block; width: 100%; max-width: 640px; height: auto; aspect-ratio: 640 / 480; border: 0;">
+</iframe>
+```
+
+The URL can also set `layout=graph` (Unwrapped), `view=front` / `right` / `back` / `left`, and `color=value` / `year` / `seasonal` / `annual` / `single`. Use a six-digit hex value without `#` for `background` or `lineColor`, or set `background=transparent`. Set `controls=0` or `annotations=0` to hide them. By default the embed opens paused with the full spiral drawn; `play=1` starts the animation automatically.
 
 ## Running Locally
 

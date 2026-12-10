@@ -5,7 +5,7 @@ import { fetchStationCatalog, fetchStationData, nearbyStations, readStationCatal
 import { combineCountryPlaces, fetchCountryCatalog, fetchCountryData, findExactCountry,
     readCountryCatalog, readCountrySnapshot, searchCountries } from './country-temperature-data.mjs';
 
-export function setupLocalTemperature({ isActive, onData, onClear }) {
+export function setupLocalTemperature({ isActive, onData, onClear, onLoadStart = () => {} }) {
     const cache = createLocalTemperatureCache();
     const form = document.getElementById('localSearchForm');
     const input = document.getElementById('localSearch');
@@ -35,15 +35,15 @@ export function setupLocalTemperature({ isActive, onData, onClear }) {
         stationFields.hidden = mode !== 'station';
         countryDetails.hidden = mode !== 'country' || !countryDetails.textContent;
     }
-    function setMode(value) {
+    function setMode(value, persist = true) {
         mode = value;
         sourceRestored = true;
         if (value !== 'country') {
             source.value = value;
-            void cache.set('local-point-source', value);
+            if (persist) void cache.set('local-point-source', value);
         }
         updateSourceControls();
-        void cache.set('local-source', value);
+        if (persist) void cache.set('local-source', value);
     }
     const placeLabel = place => place.name + (place.isCountry ? ' (representative point)' : '');
     const prompt = 'Choose a location.';
@@ -94,6 +94,7 @@ export function setupLocalTemperature({ isActive, onData, onClear }) {
     }
 
     async function loadCountry(code, force = false) {
+        onLoadStart();
         cancel();
         const changed = mode !== 'country' || countryCode !== code;
         setMode('country');
@@ -240,6 +241,7 @@ export function setupLocalTemperature({ isActive, onData, onClear }) {
             message('Search for this country again to load its average.');
             return;
         }
+        onLoadStart();
         cancel();
         const changed = mode === 'country' || (location && localLocationKey(location) !== localLocationKey(place));
         setMode(source.value);
@@ -389,6 +391,16 @@ export function setupLocalTemperature({ isActive, onData, onClear }) {
     return {
         cancel,
         get mode() { return mode; },
+        showPublishedLocation(snapshot) {
+            location = snapshot.location;
+            countryCode = snapshot.country?.code ?? null;
+            setMode(countryCode ? 'country' : 'station', false);
+            selected.textContent = countryCode ? location.name : placeLabel(location);
+            if (snapshot.station) {
+                stationSelect.replaceChildren(new Option(snapshot.station.name.replaceAll('_', ' '), snapshot.station.id));
+                stationSelect.disabled = false;
+            }
+        },
         async activate() {
             cancel();
             const token = generation;

@@ -349,6 +349,48 @@
                     <progress id="videoExportProgress" max="100" value="0" aria-label="Video export progress" hidden></progress>
                     <p id="videoExportStatus" role="status" aria-live="polite"></p>
                     <a id="videoDownload" hidden></a>
+                    <details id="embedSettings" class="settings-section">
+                        <summary>Embed</summary>
+                        <div class="settings-section-content">
+                            <div class="setting-row setting-column">
+                                <label for="embedMode">Embed mode</label>
+                                <select id="embedMode">
+                                    <option value="spiral" selected>Spiral only</option>
+                                    <option value="full">Full app</option>
+                                </select>
+                            </div>
+                            <div class="embed-dimensions">
+                                <label for="embedWidth">Width (px)<input id="embedWidth" class="video-number" type="number" min="128" max="3840" value="640" inputmode="numeric"></label>
+                                <label for="embedHeight">Height (px)<input id="embedHeight" class="video-number" type="number" min="128" max="3840" value="480" inputmode="numeric"></label>
+                            </div>
+                            <div class="setting-row">
+                                <label for="embedBackground">Background color</label>
+                                <input id="embedBackground" type="color" value="#050505">
+                            </div>
+                            <div class="setting-row">
+                                <label for="embedTransparent">Transparent background</label>
+                                <span class="switch"><input id="embedTransparent" type="checkbox"><span class="slider-switch"></span></span>
+                            </div>
+                            <div class="setting-row" id="embedControlsRow">
+                                <label for="embedControls">Show playback controls</label>
+                                <span class="switch"><input id="embedControls" type="checkbox" checked><span class="slider-switch"></span></span>
+                            </div>
+                            <div class="setting-row">
+                                <label for="embedAnnotations">Show annotations</label>
+                                <span class="switch"><input id="embedAnnotations" type="checkbox" checked><span class="slider-switch"></span></span>
+                            </div>
+                            <div class="setting-row">
+                                <label for="embedAutoplay">Autoplay</label>
+                                <span class="switch"><input id="embedAutoplay" type="checkbox"><span class="slider-switch"></span></span>
+                            </div>
+                            <textarea id="embedCode" aria-label="Embed code" rows="5" spellcheck="false" autocapitalize="off"></textarea>
+                            <div class="embed-code-actions">
+                                <button id="copyEmbedBtn" class="upload-label" type="button">Copy Embed Code</button>
+                                <button id="updateEmbedBtn" class="upload-label" type="button">Update Code</button>
+                            </div>
+                            <p id="embedExportStatus" role="status"></p>
+                        </div>
+                    </details>
                 </div>
             </details>
 
@@ -381,6 +423,14 @@
         <button id="videoPreviewStop" class="upload-label" type="button">Stop preview</button>
     </div>
 
+    <aside id="embedCredit" aria-label="Dataset and source" hidden>
+        <strong id="embedDatasetName"></strong>
+        <a id="embedSource" target="_blank" rel="noopener noreferrer"></a>
+        <a href="./" target="_blank" rel="noopener noreferrer">Climate Spiral</a>
+    </aside>
+    <div id="embedLoadStatus" role="status" hidden></div>
+    <div id="embedViewport" hidden></div>
+
     <header id="datasetHeader" hidden>
         <h1 class="dataset-heading">
             <button id="datasetBtn" type="button" title="Choose dataset" aria-haspopup="menu" aria-controls="datasetMenu" aria-expanded="false">
@@ -392,12 +442,12 @@
     </header>
 
     <!-- Bottom Wrapper -->
-    <div id="bottomWrapper" class="is-playing">
+    <div id="bottomWrapper">
         
         <!-- Timeline Slider (Collapsed by default) -->
         <div id="timelineContainer" class="collapsed">
             <span style="font-size:0.8rem; color:#aaa; min-width:35px;" id="timelineStart">--</span>
-            <input type="range" id="timelineSlider" min="0" max="100" value="0" step="0.1">
+            <input type="range" id="timelineSlider" aria-label="Timeline" min="0" max="100" value="0" step="0.1">
             <span style="font-size:0.8rem; color:#aaa; min-width:35px;" id="timelineEnd">--</span>
         </div>
 
@@ -417,7 +467,7 @@
                 </span>
             </button>
             <button id="playBtn" class="icon-btn" type="button" title="Play Animation (Space)" aria-label="Play animation" aria-pressed="false" aria-keyshortcuts="Space">
-                <span id="playIcon" class="playback-icon" aria-hidden="true">
+                <span id="playIcon" class="playback-icon show-play" aria-hidden="true">
                     <span class="pause-bar"></span>
                     <span class="pause-bar"></span>
                     <span class="playback-triangle"></span>
@@ -472,6 +522,7 @@
         import { createDatasetLoader } from './dataset-loader.mjs';
         import { setupDatasetPicker } from './dataset-picker.mjs';
         import { setupAutoHideControls } from './auto-hide-controls.mjs';
+        import { buildEmbedCode, fetchEmbedLocation, getEmbedLocationName, readEmbedConfig } from './embed-config.mjs';
         import { CO2_REFERENCE_RINGS_PPM, co2PpmToSpiralValue } from './co2-data.mjs';
         import { SEA_ICE_EXTENT_SCALE, getDatasetDisplay, formatDatasetValue,
             formatReferenceValue, getLegendPercent } from './dataset-display.mjs';
@@ -509,11 +560,16 @@
         const LAYOUT_TRANSITION_MS = 2400;
         const MONTHS_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
         const DEFAULT_ORTHOGRAPHIC_DISTANCE = 200;
+        const embed = readEmbedConfig(window.location.search);
+        const compactEmbed = embed?.mode === 'spiral';
+        const embedViewport = compactEmbed ? document.getElementById('embedViewport') : null;
+        let embedStartup = Boolean(embed);
 
 
         // --- State ---
         let scene, renderer, controls;
         let perspectiveCamera, orthographicCamera, activeCamera;
+        let viewerAspect;
         let spiralMesh, spiralLine, endCapMesh;
         let provisionalTip = null;
         let yearLabelsGroup, monthLabelsGroup; 
@@ -527,14 +583,14 @@
         let datasetRadiusScale = 1;
         let localControls, localSnapshot = null;
         let localRange = localTemperatureRange([]);
-        let layoutMix = 0;
+        let layoutMix = embed?.layout === 'graph' ? 1 : 0;
         let layoutTransition = null;
         let monthlyLayout = graphLayout(5, 20);
         let layoutFrame = unrollFrame(0, monthlyLayout);
         
         let dirLight;
 
-        let currentDatasetKey = "temperature";
+        let currentDatasetKey = embed?.dataset ?? "temperature";
         let generatedGeometryData = null; // Store data for animation mapping
         let seasonalColorModel = null;
         let pointsPerObservation = 1;
@@ -583,6 +639,11 @@
                         datasetPlaybackState.local = { seriesKey, initialized: false, progress: 0, completed: false, wasAnimating: false };
                     }
                     localSnapshot = input;
+                    if (embedStartup && embed?.local && source === 'Published Snapshot') {
+                        localControls?.showPublishedLocation(input);
+                        if (compactEmbed) updateEmbedCredit(input);
+                        renderer.domElement.setAttribute('aria-label', (getEmbedLocationName(input) ?? 'Local Temperature') + ' climate visualization');
+                    }
                     applyDatasetUI();
                 }
                 if (!updateDataVisualization(data)) return false;
@@ -600,7 +661,7 @@
         });
 
         const preventNativeInteraction = (event) => {
-            if (event.target.closest?.('#localSearch')) return;
+            if (event.target.closest?.('#localSearch, #embedCode')) return;
             event.preventDefault();
         };
         document.addEventListener('contextmenu', preventNativeInteraction);
@@ -609,29 +670,40 @@
         document.addEventListener('dblclick', preventNativeInteraction);
 
         // --- Initialization ---
+        if (embed) setupEmbedMode();
         init();
         
         clearDataVisualization();
-        datasetLoader.loadBundled();
+        datasetLoader.loadBundled(embed?.local ? { loadLocalSnapshot: signal => fetchEmbedLocation(embed.local, signal) } : undefined);
 
         // --- Functions ---
 
         function init() {
             scene = new THREE.Scene();
 
-            renderer = new THREE.WebGLRenderer({ antialias: true });
-            renderer.setSize(window.innerWidth, window.innerHeight);
+            const [width, height] = getViewerSize();
+            viewerAspect = width / height;
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: Boolean(embed) });
+            if (embed) {
+                const transparent = embed.background === 'transparent';
+                renderer.setClearColor(transparent ? '#000000' : embed.background, transparent ? 0 : 1);
+                renderer.domElement.tabIndex = 0;
+                renderer.domElement.setAttribute('aria-label', getActiveDataset().title + ' climate visualization');
+                renderer.domElement.addEventListener('wheel', event => {
+                    if (document.activeElement !== renderer.domElement) event.stopImmediatePropagation();
+                }, { capture: true, passive: true });
+            }
+            renderer.setSize(width, height);
             renderer.setPixelRatio(window.devicePixelRatio);
-            document.body.appendChild(renderer.domElement);
+            (embedViewport ?? document.body).appendChild(renderer.domElement);
 
             // Cameras
-            const aspect = window.innerWidth / window.innerHeight;
-            perspectiveCamera = new THREE.PerspectiveCamera(45, aspect, 1, 1000);
+            perspectiveCamera = new THREE.PerspectiveCamera(45, viewerAspect, 1, 1000);
             
             const frustumSize = CONFIG.frustumSize;
             orthographicCamera = new THREE.OrthographicCamera(
-                frustumSize * aspect / -2,
-                frustumSize * aspect / 2,
+                frustumSize * viewerAspect / -2,
+                frustumSize * viewerAspect / 2,
                 frustumSize / 2,
                 frustumSize / -2,
                 1,
@@ -682,7 +754,7 @@
                 getActiveColorDisplay, getFraming: getVideoFraming, finishLayoutTransition,
                 getCurrentFitHalfHeight: (aspect, polar) => fitTopView && getLayoutBend() < 1
                     ? getOrthographicHalfHeight(aspect, polar, true) : null,
-                cancelLocalLoad: () => localControls.cancel(),
+                cancelLocalLoad: () => localControls?.cancel(),
                 setPlaybackPosition, toggleAnimation,
                 setLayoutMix: mix => { layoutMix = mix; applyLayout(false); },
                 advanceToObservation: observationIndex => {
@@ -708,26 +780,26 @@
             // Year Indicator (3D Mesh)
             createYearIndicator();
 
-            // Drag and Drop
-            const dragOverlay = document.getElementById('dragOverlay');
-            document.body.addEventListener('dragover', (e) => {
-                e.preventDefault();
-                dragOverlay.style.display = 'flex';
-            });
-            document.body.addEventListener('dragleave', (e) => {
-                if(e.clientX === 0 && e.clientY === 0) {
+            if (!compactEmbed) {
+                const dragOverlay = document.getElementById('dragOverlay');
+                document.body.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    dragOverlay.style.display = 'flex';
+                });
+                document.body.addEventListener('dragleave', (e) => {
+                    if (e.clientX === 0 && e.clientY === 0) dragOverlay.style.display = 'none';
+                });
+                document.body.addEventListener('drop', (e) => {
+                    e.preventDefault();
                     dragOverlay.style.display = 'none';
-                }
-            });
-            document.body.addEventListener('drop', (e) => {
-                e.preventDefault();
-                dragOverlay.style.display = 'none';
-                const file = e.dataTransfer.files[0];
-                if (file) datasetLoader.loadFile(file);
-            });
+                    const file = e.dataTransfer.files[0];
+                    if (file) datasetLoader.loadFile(file);
+                });
+            }
 
             // Listeners
             window.addEventListener('resize', onWindowResize);
+            if (embedViewport) new ResizeObserver(onWindowResize).observe(embedViewport);
             renderer.domElement.addEventListener('webglcontextrestored', invalidateScene);
             document.addEventListener('visibilitychange', () => { if (!document.hidden) invalidateScene(); });
             setupUI();
@@ -791,6 +863,12 @@
         }
 
         function updateDataStatus(message, color = "#f39c12", hideAfterMs = 0) {
+            if (compactEmbed) {
+                const status = document.getElementById('embedLoadStatus');
+                status.textContent = message === 'Local Data' ? '' : message;
+                status.hidden = !status.textContent;
+                return;
+            }
             const statusEl = document.getElementById('fetchStatus');
             if (!statusEl) return;
 
@@ -1019,6 +1097,13 @@
         }
 
         function restoreOrStartDatasetPlayback() {
+            if (embedStartup) {
+                embedStartup = false;
+                cameraController.setView(embed.view, { duration: 0 });
+                if (embed.play) resetAnimation();
+                else setPlaybackPosition(totalIndices);
+                return;
+            }
             const state = datasetPlaybackState[currentDatasetKey];
             if (!state || !state.initialized) {
                 if (isDaily()) { setPlaybackPosition(totalIndices); return; }
@@ -1053,6 +1138,110 @@
                 updateTimelineState(0);
             }
             if (!isAnimating) toggleAnimation();
+        }
+
+        function setupEmbedMode() {
+            document.body.classList.add(compactEmbed ? 'embed-mode' : 'embed-full');
+            document.body.style.backgroundColor = embed.background;
+            document.getElementById('helpersToggle').checked = embed.annotations;
+            document.querySelectorAll('input[name="chartLayout"]').forEach(input => {
+                input.checked = input.value === embed.layout;
+            });
+            document.getElementById('colorMode').value = embed.color;
+            document.getElementById('singleColor').value = embed.lineColor;
+            if (embed.local) document.querySelectorAll('input[name="localTemperatureDisplay"]').forEach(input => {
+                input.checked = input.value === embed.local.display;
+            });
+            if (compactEmbed) {
+                document.body.classList.toggle('embed-controls', embed.controls);
+                embedViewport.hidden = false;
+                document.getElementById('bottomWrapper').hidden = !embed.controls;
+                updateEmbedCredit();
+                document.getElementById('embedCredit').hidden = false;
+            }
+        }
+
+        function updateEmbedCredit(snapshot = null) {
+            const dataset = getDatasetPresentation(currentDatasetKey, {
+                mode: embed.local?.country ? 'country' : 'station', snapshot, temperatureDisplay: getLocalTemperatureMode()
+            });
+            const locationName = snapshot && getEmbedLocationName(snapshot);
+            const title = locationName ? locationName + ' · ' + dataset.metricLabel : dataset.title;
+            document.title = title + ' | Climate Spiral';
+            document.getElementById('embedDatasetName').textContent = title;
+            const source = document.getElementById('embedSource');
+            source.textContent = dataset.sourceLabel;
+            source.href = dataset.sourceHref;
+        }
+
+        function setupEmbedExport() {
+            const panel = document.getElementById('embedSettings');
+            const mode = document.getElementById('embedMode');
+            const controlsRow = document.getElementById('embedControlsRow');
+            const background = document.getElementById('embedBackground');
+            const transparent = document.getElementById('embedTransparent');
+            const status = document.getElementById('embedExportStatus');
+            const codeField = document.getElementById('embedCode');
+            let generatedCode = '';
+            function refreshCode(reset = false) {
+                if (!reset && codeField.value !== generatedCode) return true;
+                try {
+                    const source = datasetLoader.current?.source;
+                    if (source === 'User File' || source?.startsWith('Imported ')) {
+                        throw new Error('Choose a published dataset to embed.');
+                    }
+                    generatedCode = buildEmbedCode(location.href, {
+                        mode: mode.value,
+                        dataset: currentDatasetKey,
+                        country: localSnapshot?.country?.code,
+                        station: localSnapshot?.station?.id,
+                        display: getLocalTemperatureMode(),
+                        locationName: localSnapshot && getEmbedLocationName(localSnapshot),
+                        width: document.getElementById('embedWidth').valueAsNumber,
+                        height: document.getElementById('embedHeight').valueAsNumber,
+                        layout: document.querySelector('input[name="chartLayout"]:checked').value,
+                        view: cameraController.getViewPreset(),
+                        color: document.getElementById('colorMode').value,
+                        lineColor: document.getElementById('singleColor').value,
+                        background: transparent.checked ? 'transparent' : background.value,
+                        controls: document.getElementById('embedControls').checked,
+                        annotations: document.getElementById('embedAnnotations').checked,
+                        play: document.getElementById('embedAutoplay').checked
+                    });
+                } catch (error) {
+                    status.textContent = error.message;
+                    return false;
+                }
+                codeField.value = generatedCode;
+                return true;
+            }
+            panel.addEventListener('toggle', () => {
+                if (panel.open) refreshCode();
+            });
+            panel.addEventListener('input', event => {
+                status.textContent = '';
+                if (event.target === codeField) return;
+                background.disabled = transparent.checked;
+                controlsRow.hidden = mode.value === 'full';
+                refreshCode();
+            });
+            document.getElementById('updateEmbedBtn').addEventListener('click', () => {
+                status.textContent = '';
+                refreshCode(true);
+            });
+            document.getElementById('copyEmbedBtn').addEventListener('click', async () => {
+                if (videoController.isBusy) return;
+                status.textContent = '';
+                if (!refreshCode() || !codeField.value.trim()) return;
+                try {
+                    await navigator.clipboard.writeText(codeField.value);
+                    status.textContent = 'Embed code copied.';
+                } catch {
+                    codeField.focus();
+                    codeField.select();
+                    status.textContent = 'Select and copy the embed code.';
+                }
+            });
         }
 
         // --- Export Function ---
@@ -1420,10 +1609,17 @@
         }
 
         function setupUI() {
-            localControls = setupLocalTemperature({
+            const cancelEmbedStartup = () => {
+                if (!embedStartup) return;
+                embedStartup = false;
+                datasetLoader.cancel();
+            };
+            if (!compactEmbed) localControls = setupLocalTemperature({
                 isActive: () => currentDatasetKey === 'local' && !videoController.isBusy,
+                onLoadStart: cancelEmbedStartup,
                 onClear: () => {
                     if (currentDatasetKey !== 'local') return;
+                    cancelEmbedStartup();
                     clearDataVisualization();
                     applyDatasetUI();
                 },
@@ -1490,7 +1686,7 @@
                 }
             });
             const datasetHeader = document.getElementById('datasetHeader');
-            datasetHeader.hidden = false;
+            datasetHeader.hidden = compactEmbed;
 
             function syncDatasetControls() {
                 datasetSelect.value = getActiveDataset().variantOf ?? currentDatasetKey;
@@ -1514,6 +1710,7 @@
             };
 
             const toggleInfoPanel = () => {
+                if (compactEmbed) return;
                 datasetPicker.close();
                 const willOpen = !infoPanel.classList.contains('visible');
                 infoPanel.classList.toggle('visible', willOpen);
@@ -1521,6 +1718,7 @@
                 settingsPanel.classList.remove('visible');
             };
             const toggleSettingsPanel = () => {
+                if (compactEmbed) return;
                 datasetPicker.close();
                 settingsPanel.classList.toggle('visible');
                 infoPanel.classList.remove('visible');
@@ -1612,11 +1810,12 @@
             let monthlyColorMode;
             function switchDataset(nextDatasetKey) {
                 const next = getDatasetByKey(nextDatasetKey);
-                if (videoController.isBusy || !next || nextDatasetKey === currentDatasetKey) {
+                if (compactEmbed || videoController.isBusy || !next || nextDatasetKey === currentDatasetKey) {
                     syncDatasetControls();
                     return;
                 }
                 saveCurrentDatasetPlaybackState();
+                cancelEmbedStartup();
                 localControls.cancel();
                 datasetLoader.cancel();
                 const colorMode = document.getElementById('colorMode');
@@ -1663,6 +1862,7 @@
             exportBtn.addEventListener('click', exportGLTF);
             document.getElementById('svgExportBtn').addEventListener('click', exportSVG);
             videoController.setupUI();
+            if (!compactEmbed) setupEmbedExport();
 
             const timelineContainerEl = document.getElementById('timelineContainer');
             const controlGroups = [transportGroup, buttonGroup];
@@ -1685,7 +1885,7 @@
                 timelineTimeout = setTimeout(() => setTimelineVisible(false), 2000);
             };
 
-            revealControlsOnTap = setupAutoHideControls({
+            if (!compactEmbed) revealControlsOnTap = setupAutoHideControls({
                 toggle: autoHideToggle,
                 title: datasetHeader,
                 footer: document.getElementById('bottomWrapper'),
@@ -2486,15 +2686,22 @@
             return sprite;
         }
 
+        function getViewerSize() {
+            return embedViewport
+                ? [Math.max(1, embedViewport.clientWidth), Math.max(1, embedViewport.clientHeight)]
+                : [window.innerWidth, window.innerHeight];
+        }
+
         function onWindowResize() {
             videoController.stopPreview();
             videoController.cancel('Export cancelled: the window size changed.');
-            const aspect = window.innerWidth / window.innerHeight;
+            const [width, height] = getViewerSize();
+            viewerAspect = width / height;
 
             renderer.setPixelRatio(window.devicePixelRatio);
-            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setSize(width, height);
 
-            perspectiveCamera.aspect = aspect;
+            perspectiveCamera.aspect = viewerAspect;
             perspectiveCamera.updateProjectionMatrix();
 
             updateOrthographicFrustum();
@@ -2502,9 +2709,8 @@
         }
 
         function updateOrthographicFrustum(fitTop = fitTopView && activeCamera === orthographicCamera) {
-            const aspect = window.innerWidth / window.innerHeight;
-            const halfHeight = getOrthographicHalfHeight(aspect, controls.getPolarAngle(), fitTop);
-            setOrthographicFrame(orthographicCamera, aspect, halfHeight);
+            const halfHeight = getOrthographicHalfHeight(viewerAspect, controls.getPolarAngle(), fitTop);
+            setOrthographicFrame(orthographicCamera, viewerAspect, halfHeight);
         }
 
         function getTopFitRadius() {
@@ -2706,7 +2912,8 @@
         }
     </script>
     <script>
-        if ("serviceWorker" in navigator) {
+        const embedMode = new URLSearchParams(location.search).get("embed");
+        if ("serviceWorker" in navigator && window.top === window.self && !["1", "full"].includes(embedMode)) {
             const hadServiceWorkerController = Boolean(navigator.serviceWorker.controller);
             let refreshingForServiceWorker = false;
 

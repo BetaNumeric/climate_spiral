@@ -11,7 +11,7 @@ const LAYOUT_PINCH_MIN_MOVEMENT_PX = 12;
 const LAYOUT_PINCH_MIN_SCALE = 0.15;
 const SPACING_SIDE_ANGLE = 20 * Math.PI / 180;
 const SPACING_PINCH_THRESHOLD = 10;
-const CAMERA_VIEWS = {
+export const CAMERA_VIEWS = {
     top: { polar: 0, azimuth: 0 },
     front: { polar: Math.PI / 2, azimuth: 0 },
     right: { polar: Math.PI / 2, azimuth: Math.PI / 2 },
@@ -125,7 +125,7 @@ export function createCameraController({ THREE, OrbitControls, canvas, getSceneS
         return nextControls;
     }
 
-    function nearestCameraView(direction) {
+    function nearestCameraView(direction, maxAngle = CAMERA_SNAP_ANGLE) {
         let nearest = null;
         let nearestAngle = Infinity;
         for (const [view, { polar, azimuth }] of Object.entries(CAMERA_VIEWS)) {
@@ -136,7 +136,7 @@ export function createCameraController({ THREE, OrbitControls, canvas, getSceneS
                 nearestAngle = angle;
             }
         }
-        return nearestAngle <= CAMERA_SNAP_ANGLE ? nearest : null;
+        return nearestAngle <= maxAngle ? nearest : null;
     }
 
     function getDefaultDistance(camera, perspectiveCamera, orthographicCamera) {
@@ -569,6 +569,10 @@ export function createCameraController({ THREE, OrbitControls, canvas, getSceneS
             setupSpacingWheel();
         },
         setView: setCameraView,
+        getViewPreset() {
+            const { activeCamera, controls } = getSceneState();
+            return nearestCameraView(activeCamera.position.clone().sub(controls.target).normalize(), Infinity);
+        },
         update: updateCameraResetAnimation,
         get isAnimating() { return Boolean(cameraResetAnimation); },
         get controlsEnabled() { return cameraResetAnimation?.controlsEnabled ?? getSceneState().controls?.enabled; },
