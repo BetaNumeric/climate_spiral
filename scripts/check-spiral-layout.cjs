@@ -179,6 +179,7 @@ const hooks = `
 `;
 
 (async () => {
+  const { listBrowserDatasets, selectBrowserDataset } = await import('./browser-dataset.mjs');
   const browser = await chromium.launch({ channel: 'chrome', headless: true,
     args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'] });
   try {
@@ -333,10 +334,10 @@ const hooks = `
       await page.evaluate(() => layoutTest.pause());
 
       if (name === 'desktop') {
-        const datasets = await page.locator('#datasetSelect option').evaluateAll(options => options.map(option => option.value));
+        const datasets = await listBrowserDatasets(page);
         for (const dataset of datasets.filter(key => key !== 'temperature' && key !== 'local')) {
           const mesh = (await page.evaluate(() => layoutTest.state())).mesh;
-          await page.selectOption('#datasetSelect', dataset);
+          await selectBrowserDataset(page, dataset);
           await page.waitForFunction(previous => layoutTest.ready() && layoutTest.state().mesh !== previous, mesh);
           await page.evaluate(() => { layoutTest.pause(); layoutTest.seek(1); layoutTest.camera(false); });
           const result = await page.evaluate(() => layoutTest.inspect());
@@ -354,7 +355,7 @@ const hooks = `
         assert.equal(rough.seamTriangles, 0);
         assert.equal(rough.gapTriangles, 0);
         const previousMesh = (await page.evaluate(() => layoutTest.state())).mesh;
-        await page.selectOption('#datasetSelect', 'arctic');
+        await selectBrowserDataset(page, 'arctic');
         await page.waitForFunction(previous => layoutTest.state().mesh !== previous, previousMesh);
         await page.evaluate(() => { layoutTest.pause(); layoutTest.seek(1); });
         rough = await page.evaluate(() => layoutTest.inspect());

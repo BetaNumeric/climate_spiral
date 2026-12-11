@@ -1,6 +1,6 @@
 import { VIDEO_EXPORT_FPS, MAX_VIDEO_PATH_STEPS, DEFAULT_VIDEO_CAMERA_PATH, DEFAULT_VIDEO_MOVE_SECONDS,
     DEFAULT_VIDEO_PAUSE_SECONDS, getVideoDimensions, getVideoFramePlan, getVideoFrameTiming,
-    getVideoLayout, getVideoOrbitFrame, getVideoRecorderOptions } from './video-export.mjs';
+    getVideoLayout, getVideoOrbitFrame, getVideoGraphHalfHeight, getVideoRecorderOptions } from './video-export.mjs';
 import { fitTopHalfHeight } from './spiral-layout.mjs';
 import { setOrthographicFrame } from './camera-controller.mjs';
 
@@ -349,7 +349,8 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
             return;
         }
 
-        const { activeCamera, controls, spiralMesh, animationIndex, isAnimating, totalIndices, currentDatasetKey, startYear, endYear } = getSceneState();
+        const { activeCamera, controls, spiralMesh, spiralHeight, animationIndex, isAnimating, totalIndices,
+            currentDatasetKey, startYear, endYear } = getSceneState();
         const status = document.getElementById('videoExportStatus');
         let dimensions;
         let cameraPath;
@@ -437,8 +438,13 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
                 activeCamera.zoom *= Math.min(1, aspect / activeCamera.aspect);
                 activeCamera.aspect = aspect;
             } else if (session.isCurrentOnly) {
-                const halfHeight = getCurrentFitHalfHeight(aspect, session.views[0].polar)
-                    ?? Math.max(activeCamera.top, activeCamera.right / aspect);
+                const view = session.views[0];
+                const defaultFraming = Math.abs(activeCamera.zoom - 1) < 1e-4
+                    && Math.hypot(session.target.x, session.target.y - spiralHeight / 2, session.target.z) < 1e-4;
+                // Fit the unwrapped graph at default zoom, but preserve deliberately zoomed or panned shots.
+                const halfHeight = defaultFraming && view.layout === 1
+                    ? getVideoGraphHalfHeight(getFraming(session.views).graph, aspect, view.polar, view.azimuth)
+                    : getCurrentFitHalfHeight(aspect, view.polar) ?? Math.max(activeCamera.top, activeCamera.right / aspect);
                 setOrthographicFrame(activeCamera, aspect, halfHeight);
             }
             activeCamera.updateProjectionMatrix();
@@ -492,18 +498,17 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
     function initializeVideoOrbit(session) {
         const { activeCamera, controls, spiralHeight } = getSceneState();
         const aspect = session.layout.scene.width / session.layout.scene.height;
-        const { radius, height: framingHeight, scale, topFitRadius } = getFraming(session.views.map(view => view.layout));
+        const { radius, horizontalHalfWidth, height: framingHeight, scale, topFitRadius,
+            spiralRadius, spiralHalfHeight, graph } = getFraming(session.views);
         const { visibleHalfHeight, distance, far } = getVideoOrbitFrame(
             radius, framingHeight / 2,
             aspect, activeCamera.isPerspectiveCamera ? activeCamera.fov : null,
-            scale
+            scale, horizontalHalfWidth
         );
-        session.orbit = { distance, aspect, visibleHalfHeight,
-            topFitRadius: activeCamera.isOrthographicCamera ? topFitRadius : null };
+        session.orbit = { distance, aspect, visibleHalfHeight, topFitRadius, graph,
+            wrappedHalfHeight: getVideoOrbitFrame(spiralRadius, spiralHalfHeight, aspect, null, scale,
+                spiralRadius + 2.5).visibleHalfHeight };
         activeCamera.zoom = 1;
-        if (activeCamera.isOrthographicCamera) {
-            setOrthographicFrame(activeCamera, aspect, visibleHalfHeight);
-        }
         activeCamera.far = Math.max(session.savedCamera.far, far);
         controls.target.set(0, spiralHeight / 2, 0);
         activeCamera.updateProjectionMatrix();
@@ -522,9 +527,15 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
         const polar = Math.max(0.000001, THREE.MathUtils.lerp(from.polar, to.polar, turn));
         const delta = Math.atan2(Math.sin(to.azimuth - from.azimuth), Math.cos(to.azimuth - from.azimuth));
         const azimuth = from.azimuth + delta * turn;
-        const { distance, aspect, visibleHalfHeight, topFitRadius } = session.orbit;
-        if (topFitRadius !== null) {
-            setOrthographicFrame(activeCamera, aspect, fitTopHalfHeight(visibleHalfHeight, topFitRadius, aspect, polar, mix));
+        const { distance, aspect, visibleHalfHeight, topFitRadius, wrappedHalfHeight, graph } = session.orbit;
+        if (activeCamera.isOrthographicCamera) {
+            const wrapped = topFitRadius === null ? wrappedHalfHeight
+                : fitTopHalfHeight(wrappedHalfHeight, topFitRadius, aspect, polar, 0);
+            const unwrapped = graph ? getVideoGraphHalfHeight(graph, aspect, polar, azimuth) : wrapped;
+            const fit = THREE.MathUtils.lerp(wrapped, unwrapped, mix);
+            // Give the opening arc room only while bending, not while holding either view.
+            const unfoldClearance = Math.max(0, visibleHalfHeight - fit) * Math.sin(Math.PI * mix);
+            setOrthographicFrame(activeCamera, aspect, fit + unfoldClearance);
         }
         activeCamera.position.set(
             controls.target.x + distance * Math.sin(polar) * Math.sin(azimuth),

@@ -165,6 +165,7 @@ async function checkTopFit(page, name) {
 }
 
 (async () => {
+  const { listBrowserDatasets, selectBrowserDataset } = await import('./browser-dataset.mjs');
   const browser = await chromium.launch({ channel: 'chrome', headless: true,
     args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'] });
   try {
@@ -193,14 +194,14 @@ async function checkTopFit(page, name) {
       });
       await page.goto('http://127.0.0.1:8000/index.html');
       await page.waitForFunction(() => window.framingTest?.ready());
-      const datasets = await page.locator('#datasetSelect option').evaluateAll(options => options.map(option => option.value));
-      assert.deepEqual(datasets, ['local', 'temperature', 'era5', 'ocean', 'land', 'arctic', 'antarctic',
-        'arcticvolume', 'sealevel', 'oceanph', 'co2', 'methane']);
+      const datasets = await listBrowserDatasets(page);
+      assert.deepEqual(datasets, ['local', 'temperature', 'era5', 'ocean', 'land', 'arcticvolume', 'arctic', 'antarctic',
+        'sealevel', 'oceanph', 'co2', 'methane']);
       const states = [];
       for (const dataset of datasets.filter(key => key !== 'local')) {
         if (dataset !== 'temperature') {
           const previousMesh = (await page.evaluate(() => framingTest.state())).mesh;
-          await page.selectOption('#datasetSelect', dataset, { force: true });
+          await selectBrowserDataset(page, dataset);
           await page.waitForFunction(mesh => framingTest.ready() && framingTest.state().mesh !== mesh, previousMesh);
         }
         await page.evaluate(() => framingTest.topView());

@@ -89,9 +89,28 @@ export const DATASET_CONFIG = {
         parse: text => parseTemperatureData(text, 'land'),
         description: "Global land-only surface air temperature anomalies from 1850, rebased from 1901-2000 to 1951-1980."
     },
+    arcticvolume: {
+        id: "arcticvolume",
+        title: "Arctic Sea Ice Volume",
+        groupLabel: "Sea Ice",
+        variantLabel: "Arctic volume",
+        metricLabel: "Volume (10\u00b3 km\u00b3)",
+        localPath: "data/piomas-monthly.txt",
+        remoteUrl: SEA_ICE_VOLUME_DATA_URL,
+        sourceLabel: "PIOMAS / Polar Science Center",
+        sourceHref: "https://psc.apl.uw.edu/research/projects/arctic-sea-ice-volume-anomaly/",
+        supportsInterpolation: false,
+        preserveMonthlyGaps: true,
+        kind: "sea-ice",
+        seaIceScale: SEA_ICE_VOLUME_SCALE,
+        parse: parseSeaIceVolumeData,
+        description: "Arctic monthly sea ice volume since January 1979, in thousands of km\u00b3. PIOMAS combines a sea ice/ocean model with observations; volume is not directly measured. The provider reported an update interruption in March 2026. Missing months are not estimated."
+    },
     arctic: {
         id: "arctic",
         title: "Arctic Sea Ice Extent",
+        variantOf: "arcticvolume",
+        variantLabel: "Arctic extent",
         metricLabel: "Extent (million km\u00b2)",
         localPath: "data/sea-ice-north.json",
         fetchRemote: fetchText => fetchSeaIceData('north', fetchText),
@@ -107,6 +126,8 @@ export const DATASET_CONFIG = {
     antarctic: {
         id: "antarctic",
         title: "Antarctic Sea Ice Extent",
+        variantOf: "arcticvolume",
+        variantLabel: "Antarctic extent",
         metricLabel: "Extent (million km\u00b2)",
         localPath: "data/sea-ice-south.json",
         fetchRemote: fetchText => fetchSeaIceData('south', fetchText),
@@ -118,21 +139,6 @@ export const DATASET_CONFIG = {
         fileExtension: ".json",
         parse: text => parseSeaIceData(text, 'south'),
         description: "Antarctic monthly sea ice extent since November 1978, in million km\u00b2 (Sea Ice Index v4). Extent counts ocean covered by at least 15% sea ice. Gaps mark missing observations."
-    },
-    arcticvolume: {
-        id: "arcticvolume",
-        title: "Arctic Sea Ice Volume (PIOMAS)",
-        metricLabel: "Volume (10\u00b3 km\u00b3)",
-        localPath: "data/piomas-monthly.txt",
-        remoteUrl: SEA_ICE_VOLUME_DATA_URL,
-        sourceLabel: "PIOMAS / Polar Science Center",
-        sourceHref: "https://psc.apl.uw.edu/research/projects/arctic-sea-ice-volume-anomaly/",
-        supportsInterpolation: false,
-        preserveMonthlyGaps: true,
-        kind: "sea-ice",
-        seaIceScale: SEA_ICE_VOLUME_SCALE,
-        parse: parseSeaIceVolumeData,
-        description: "Arctic monthly sea ice volume since January 1979, in thousands of km\u00b3. PIOMAS combines a sea ice/ocean model with observations; volume is not directly measured. The provider reported an update interruption in March 2026. Missing months are not estimated."
     },
     sealevel: {
         id: "sealevel",

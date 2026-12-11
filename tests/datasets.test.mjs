@@ -19,8 +19,8 @@ const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
 test('dataset order and capabilities stay consistent with the selector', () => {
     assert.deepEqual(Object.keys(DATASET_CONFIG), ['local', 'temperature', 'temperaturenorth', 'temperaturesouth',
-        'era5', 'era5daily', 'ocean', 'land', 'arctic',
-        'antarctic', 'arcticvolume', 'sealevel', 'oceanph', 'co2', 'methane']);
+        'era5', 'era5daily', 'ocean', 'land', 'arcticvolume', 'arctic',
+        'antarctic', 'sealevel', 'oceanph', 'co2', 'methane']);
     for (const [key, dataset] of Object.entries(DATASET_CONFIG)) {
         assert.equal(dataset.id, key);
         assert.equal(dataset.supportsInterpolation, key === 'temperature' || dataset.variantOf === 'temperature');
@@ -31,6 +31,16 @@ test('dataset order and capabilities stay consistent with the selector', () => {
     }
     assert.equal(getDatasetByKey('toString'), undefined);
     assert.deepEqual(parseDatasetData('anything', 'unknown'), []);
+});
+
+test('Sea Ice defaults to Arctic volume while retaining both extent series', () => {
+    const { arcticvolume, arctic, antarctic } = DATASET_CONFIG;
+    assert.equal(arcticvolume.groupLabel, 'Sea Ice');
+    assert.equal(arcticvolume.variantOf, undefined);
+    assert.equal(arcticvolume.title, 'Arctic Sea Ice Volume');
+    assert.match(arcticvolume.sourceLabel, /PIOMAS/);
+    assert.equal(arctic.variantOf, arcticvolume.id);
+    assert.equal(antarctic.variantOf, arcticvolume.id);
 });
 
 test('NOAA remote URLs are computed when requested, not at module import', () => {

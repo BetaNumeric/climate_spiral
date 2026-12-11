@@ -44,19 +44,13 @@ For browser export checks, install dependencies with `npm ci`, install Chrome fo
 
 `node scripts/check-readme-camera-paths.mjs` checks the default two-second movements and one-second pauses, both README camera paths, stationary pauses, preview restoration, and nonblank frames on desktop and mobile. Screenshots are saved under `climate-readme-camera-paths` in the system temporary directory. It uses the local server at port 8000, or `README_VIDEO_BASE_URL` when set.
 
-The shared `CONFIG.sceneScale` setting in [`index.html`](../index.html) controls the default framing in the viewer and video exports. Its default is `1.28`; larger values make the visualization larger within the frame. In narrow viewports, the wrapped view also keeps enough width for the spiral and its year labels, independent of the timeline height.
+The shared `CONFIG.sceneScale` setting in [`index.html`](../index.html) controls the default framing in the viewer and the base framing of video camera paths. Its default is `1.28`; larger values make the visualization larger within the frame. In narrow viewports, the wrapped view also keeps enough width for the spiral and its year labels, independent of the timeline height.
 
-**Fit Top View** is on by default and fits the orthographic spiral and month labels independently of the year stack. It blends that framing into the standard side-view framing based on camera tilt, and fades out when unwrapping. The viewer and video exports use the same blend, with videos fitting to the scene area left by the legend. Current-view exports preserve manual zoom.
+**Fit Top View** is on by default and fits the orthographic spiral and month labels independently of the year stack. It blends that framing into the standard side-view framing based on camera tilt. Orthographic video paths fit the unwrapped graph to its projected width and height at each camera angle, with additional room for the opening arc only during the morph. Videos fit to the scene area left by the legend. Current-view exports fit an unwrapped graph at default zoom and preserve manual zoom and pan.
 
 `node scripts/check-setting-state.cjs` checks the appearance settings with a small sparse-history fixture on desktop and mobile. It verifies line position/color buffers before the first render, visible geometry, and retained layout, palette, playback state, and month. Interpolation changes retain the calendar date rather than a geometry index; removing an interpolated month selects the nearest available month without pausing playback.
 
 ## Data Updates
-
-### Temporary Schedule Probe
-
-Push the changed schedules and [Schedule probe (temporary)](../.github/workflows/schedule-probe.yml) to the default branch using your normal GitHub account. The probe runs at minutes 07, 22, 37, and 52 of each hour and logs the trigger, cron expression, actor, branch, commit, and actual runner start time. It checks out no files, installs nothing, uses no secrets, grants no token permissions, and changes no data. A manual run only tests execution: look for an event of `schedule` to confirm scheduler delivery. Changing cron times is a recovery attempt, not a confirmed fix.
-
-Allow for delayed scheduling and check several occurrences. If none appear within 24 hours, collect the commit, missing expected UTC times, and a successful manual run for GitHub Support or the Actions community. Disable or remove the probe after testing; it otherwise continues to start four small jobs per hour. This probe uses GitHub's scheduler too, so it diagnoses missing events rather than providing an independent fallback.
 
 ### Data Workflows
 

@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { chooseSecondaryDataset, previousSecondaryDataset, chooseReadmeCameraPaths, readmeVideoBitrate } from './readme-video.mjs';
 import { configureReadmeVideo } from './configure-readme-video.mjs';
+import { selectBrowserDataset } from './browser-dataset.mjs';
+import { getDatasetByKey } from '../datasets.mjs';
 
 const outputDirectory = 'readme-videos';
 const baseUrl = process.env.README_VIDEO_BASE_URL || 'http://127.0.0.1:8765';
@@ -59,16 +61,16 @@ async function renderDataset(browser, datasetKey, cameraPath) {
   page.on('pageerror', error => errors.push(error.message));
   try {
     await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
-    await page.locator(`#datasetSelect option[value="${datasetKey}"]`).waitFor({ state: 'attached' });
+    await page.locator('#datasetSelect option[value="temperature"]').waitFor({ state: 'attached' });
     await page.click('#settingsBtn');
-    if (datasetKey !== 'temperature') await page.selectOption('#datasetSelect', datasetKey);
-    await page.waitForFunction(key => {
-      const dataset = document.getElementById('datasetSelect');
+    if (datasetKey !== 'temperature') await selectBrowserDataset(page, datasetKey);
+    await page.waitForFunction(title => {
+      const dataset = document.getElementById('datasetTitle');
       const origin = document.getElementById('dataOrigin');
       const status = document.getElementById('fetchStatus');
-      return dataset.value === key && origin.textContent.trim() === '(Local Data)'
+      return dataset.textContent === title && origin.textContent.trim() === '(Local Data)'
         && status.textContent.trim() === 'Local Data';
-    }, datasetKey, { timeout: 60_000 });
+    }, getDatasetByKey(datasetKey).title, { timeout: 60_000 });
 
     if (monthsPerFrameOverride !== null) {
       await page.locator('#speedSlider').evaluate((slider, speed) => {

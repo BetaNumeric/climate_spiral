@@ -55,10 +55,42 @@ mkdirSync(output, { recursive: true });
             exportFrameIndex() {
               return videoController.testRecording?.frameIndex ?? 0;
             },
-            seekExportToLastDraw() {
-              videoController.testRecording.frameIndex = videoController.testRecording.framePlan.startHoldFrames + videoController.testRecording.framePlan.drawSteps - 1;
-              videoController.testRecording.nextFrameAt = 0;
-              return videoController.testRecording.frameIndex + 1;
+            showLeftGraph() {
+              setChartLayout('graph');
+              cameraController.setView('left');
+            },
+            isLeftGraphReady() {
+              return layoutMix === 1 && !cameraController.isAnimating
+                && Math.abs(controls.getAzimuthalAngle() + Math.PI / 2) < 1e-5;
+            },
+            zoomGraph(zoom) {
+              activeCamera.zoom = zoom;
+              activeCamera.updateProjectionMatrix();
+              invalidateScene();
+            },
+            exportZoom() { return activeCamera.zoom; },
+            exportBounds() {
+              const { context, layout: { scene } } = videoController.testRecording;
+              const { width, height } = scene;
+              const pixels = context.getImageData(scene.x, scene.y, width, height).data;
+              let left = width, right = 0, top = height, bottom = 0;
+              for (let y = 0; y < height; y++) {
+                for (let x = 0; x < width; x++) {
+                  const i = (y * width + x) * 4;
+                  if (Math.max(pixels[i], pixels[i + 1], pixels[i + 2]) < 22) continue;
+                  left = Math.min(left, x); right = Math.max(right, x);
+                  top = Math.min(top, y); bottom = Math.max(bottom, y);
+                }
+              }
+              return { width, height, left, right, top, bottom };
+            },
+            seekExportFrame(cameraProgress = 0) {
+              const session = videoController.testRecording;
+              const { startHoldFrames, drawSteps, turnFrames } = session.framePlan;
+              const nextFrame = startHoldFrames + drawSteps + Math.round(turnFrames * cameraProgress);
+              session.frameIndex = nextFrame - 1;
+              session.nextFrameAt = 0;
+              return nextFrame;
             },
           };
           // --- Configuration ---`) });
@@ -114,11 +146,60 @@ mkdirSync(output, { recursive: true });
         await page.fill('#videoHeight', '2160');
         await page.click('#videoExportBtn');
         await page.waitForFunction(() => window.scaleTest.exportFrameIndex() >= 3, null, { timeout: 60_000 });
-        const lastDraw = await page.evaluate(() => window.scaleTest.seekExportToLastDraw());
+        const lastDraw = await page.evaluate(() => window.scaleTest.seekExportFrame());
         await page.waitForFunction(frame => window.scaleTest.exportFrameIndex() >= frame,
           lastDraw, { timeout: 60_000 });
         const frame = await page.evaluate(() => window.scaleTest.exportFrame());
         writeFileSync(join(output, 'video-frame-4k.png'), Buffer.from(frame, 'base64'));
+        await page.click('#videoExportBtn');
+
+        await page.selectOption('#videoResolution', 'portrait');
+        const startPortrait = async () => {
+          await page.click('#videoExportBtn');
+          await page.waitForFunction(() => window.scaleTest.exportFrameIndex() >= 3, null, { timeout: 60_000 });
+        };
+        const checkPortrait = async (label, progress, { width = 0.1, height = 0.1 } = {}) => {
+          const last = await page.evaluate(position => window.scaleTest.seekExportFrame(position), progress);
+          await page.waitForFunction(frame => window.scaleTest.exportFrameIndex() >= frame, last, { timeout: 60_000 });
+          const bounds = await page.evaluate(() => window.scaleTest.exportBounds());
+          const usedHeight = (bounds.bottom - bounds.top) / bounds.height;
+          const usedWidth = (bounds.right - bounds.left) / bounds.width;
+          console.log(`Portrait ${label}: ${(usedWidth * 100).toFixed(1)}% width, ${(usedHeight * 100).toFixed(1)}% height`);
+          assert.ok(usedHeight > height && usedWidth > width, `portrait ${label} fills the allotted scene`);
+          assert.ok(bounds.left > 3 && bounds.right < bounds.width - 4
+            && bounds.top > 3 && bounds.bottom < bounds.height - 4, `portrait ${label} stays inside the scene`);
+          const portrait = await page.evaluate(() => window.scaleTest.exportFrame());
+          writeFileSync(join(output, `video-${label}-portrait.png`), Buffer.from(portrait, 'base64'));
+        };
+        await startPortrait();
+        await checkPortrait('front', 1, { height: 0.53 });
+        await page.click('#videoExportBtn');
+
+        const removeSteps = page.locator('#videoViewList [data-action="remove"]');
+        while (await removeSteps.count()) await removeSteps.last().click();
+        const steps = page.locator('#videoViewList .video-step-view');
+        await page.click('#videoAddView');
+        await steps.first().selectOption('graph-top');
+        await page.click('#videoAddView');
+        await steps.last().selectOption('graph-right');
+        await startPortrait();
+        await checkPortrait('opening', 0.25);
+        await checkPortrait('graph-top', 0.5, { width: 0.80 });
+        await checkPortrait('graph-tilt', 0.75);
+        await checkPortrait('graph-right', 1, { height: 0.83 });
+        await page.click('#videoExportBtn');
+
+        await page.selectOption('#videoCamera', 'current');
+        while (await removeSteps.count()) await removeSteps.last().click();
+        await page.evaluate(() => window.scaleTest.showLeftGraph());
+        await page.waitForFunction(() => window.scaleTest.isLeftGraphReady());
+        await startPortrait();
+        await checkPortrait('graph-left', 0, { height: 0.83 });
+        await page.click('#videoExportBtn');
+
+        await page.evaluate(() => window.scaleTest.zoomGraph(1.25));
+        await startPortrait();
+        assert.equal(await page.evaluate(() => window.scaleTest.exportZoom()), 1.25);
         await page.click('#videoExportBtn');
 
         const before = await page.evaluate(() => window.scaleTest.rendererState());

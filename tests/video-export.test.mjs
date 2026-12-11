@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { VIDEO_EXPORT_FPS, getVideoDimensions, getVideoFramePlan, getVideoFrameTiming,
-  getVideoLayout, getVideoOrbitFrame, getVideoRecorderOptions, DEFAULT_VIDEO_CAMERA_PATH,
+  getVideoLayout, getVideoOrbitFrame, getVideoGraphHalfHeight, getVideoRecorderOptions, DEFAULT_VIDEO_CAMERA_PATH,
   DEFAULT_VIDEO_MOVE_SECONDS, MAX_VIDEO_PATH_STEPS } from '../video-export.mjs';
 
 const move = seconds => ({ type: 'view', seconds });
@@ -88,6 +88,37 @@ test('fixed orbit framing contains the scene at every angle without zooming or d
   assert.ok(getVideoOrbitFrame(22, 26, 16 / 9, 45, 1.12).distance
     < getVideoOrbitFrame(22, 26, 16 / 9, 45).distance);
   assert.throws(() => getVideoOrbitFrame(22, 26, 16 / 9, null, 0));
+});
+
+test('portrait orthographic framing fits horizontal width separately from the vertical envelope', () => {
+  for (const includeLegend of [false, true]) {
+    const { scene } = getVideoLayout(1080, 1920, includeLegend);
+    const aspect = scene.width / scene.height;
+    const radius = 30, halfHeight = 18, scale = 1.28, projectedWidth = 14;
+    const portrait = getVideoOrbitFrame(radius, halfHeight, aspect, null, scale, projectedWidth);
+    const landscape = getVideoOrbitFrame(radius, halfHeight, 16 / 9, null, scale, projectedWidth);
+    assert.equal(portrait.visibleHalfHeight, landscape.visibleHalfHeight,
+      'a narrow frame should not shrink a view whose width already fits');
+    assert.ok(portrait.visibleHalfHeight * aspect >= projectedWidth);
+    const widerProjection = getVideoOrbitFrame(radius, halfHeight, aspect, null, scale, 25);
+    assert.equal(widerProjection.visibleHalfHeight, 25 / aspect);
+    assert.equal(widerProjection.distance, portrait.distance, 'orthographic framing does not change orbit distance');
+    assert.deepEqual(getVideoOrbitFrame(radius, halfHeight, aspect, 45, scale, projectedWidth),
+      getVideoOrbitFrame(radius, halfHeight, aspect, 45, scale));
+  }
+});
+
+test('unwrapped video framing uses the projected graph at each camera angle', () => {
+  const graph = { halfWidth: 20, halfDepth: 8, halfHeight: 18, axisHalfHeight: 22 };
+  const aspect = 1080 / 1421;
+  const atTop = getVideoGraphHalfHeight(graph, aspect, 0, 0);
+  assert.equal(atTop, getVideoGraphHalfHeight({ ...graph, halfHeight: 40, axisHalfHeight: 44 }, aspect, 0, 0));
+  assert.ok(atTop * aspect > graph.halfWidth && atTop * aspect < 26);
+  const right = getVideoGraphHalfHeight(graph, aspect, Math.PI / 2, Math.PI / 2);
+  const left = getVideoGraphHalfHeight(graph, aspect, Math.PI / 2, -Math.PI / 2);
+  assert.equal(left, right);
+  assert.ok(right > graph.axisHalfHeight && right < 23);
+  assert.ok(getVideoGraphHalfHeight(graph, aspect, Math.PI / 2, 0) > right, 'front view needs more width');
 });
 
 test('recording requests frequent keyframes and a resolution-scaled bitrate', () => {

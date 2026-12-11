@@ -69,16 +69,39 @@ export function getVideoDimensions(preset, width, height, sourceWidth, sourceHei
 }
 
 export function getVideoOrbitFrame(radius, halfHeight, aspect, verticalFov = null,
-  sceneScale = 1) {
+  sceneScale = 1, horizontalHalfWidth = radius) {
   if (!Number.isFinite(sceneScale) || sceneScale <= 0) throw new Error('Scene scale must be greater than zero.');
   const envelopeRadius = Math.hypot(radius, halfHeight);
   const framingScale = 1.04 / sceneScale;
-  const visibleHalfHeight = envelopeRadius * framingScale / Math.min(1, aspect);
+  // Orthographic tilt projects some height vertically, but never into the screen width.
+  const visibleHalfHeight = verticalFov === null
+    ? Math.max(envelopeRadius * framingScale, horizontalHalfWidth / aspect)
+    : envelopeRadius * framingScale / Math.min(1, aspect);
   const halfFov = verticalFov === null ? null : verticalFov * Math.PI / 360;
   const distance = halfFov === null
     ? 2 * envelopeRadius + 10
     : envelopeRadius * framingScale / Math.sin(Math.atan(Math.tan(halfFov) * Math.min(1, aspect)));
   return { visibleHalfHeight, distance, far: distance + 2 * envelopeRadius };
+}
+
+export function getVideoGraphHalfHeight({ halfWidth, halfDepth, halfHeight, axisHalfHeight }, aspect, polar, azimuth) {
+  const acrossMonths = Math.abs(Math.cos(azimuth));
+  const acrossValues = Math.abs(Math.sin(azimuth));
+  const top = Math.abs(Math.cos(polar));
+  const side = Math.abs(Math.sin(polar));
+  let horizontal = halfWidth * acrossMonths + halfDepth * acrossValues;
+  let vertical = (halfWidth * acrossValues + halfDepth * acrossMonths) * top + halfHeight * side;
+  if (axisHalfHeight !== null) {
+    // Flat labels extend the footprint; year ticks sit beside it and fade out from above.
+    const flatLabelX = 4.5, flatLabelZ = 5.25;
+    const yearLabelWeight = Math.min(1, polar / (Math.PI / 12));
+    horizontal += Math.max(top * (flatLabelX * acrossMonths + flatLabelZ * acrossValues), 5.9 * yearLabelWeight);
+    vertical += top * (flatLabelX * acrossValues + flatLabelZ * acrossMonths) + (axisHalfHeight - halfHeight) * side;
+  }
+  const widthFit = horizontal / aspect;
+  // Smooth the handoff between width-limited and height-limited framing during a turn.
+  const fit = (widthFit + vertical + Math.hypot(widthFit - vertical, Math.max(widthFit, vertical) * 0.04)) / 2;
+  return fit * 1.035;
 }
 
 export function getVideoRecorderOptions(mimeType, width, height) {

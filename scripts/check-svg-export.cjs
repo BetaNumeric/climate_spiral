@@ -38,6 +38,7 @@ window.svgTest = {
 `;
 
 (async () => {
+  const { selectBrowserDataset } = await import('./browser-dataset.mjs');
   const browser = await chromium.launch({ channel: 'chrome', headless: true,
     args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'] });
   try {
@@ -164,7 +165,7 @@ window.svgTest = {
       await page.check('#helpersToggle'); await page.selectOption('#colorMode', 'value');
       for (const [dataset, source] of [['arctic', 'NSIDC'], ['oceanph', 'Copernicus'], ['co2', 'NOAA'], ['arcticvolume', 'PIOMAS']]) {
         const previousMesh = (await page.evaluate(() => svgTest.state())).mesh;
-        await page.selectOption('#datasetSelect', dataset);
+        await selectBrowserDataset(page, dataset);
         await page.waitForFunction(({ key, previousMesh }) => svgTest.ready() && svgTest.state().dataset === key
           && svgTest.state().mesh !== previousMesh, { key: dataset, previousMesh });
         await page.evaluate(() => svgTest.pause());

@@ -20,6 +20,15 @@ test('an embed accepts bundled variants and validated background and display opt
     assert.equal(readEmbedConfig('?embed=1&background=transparent').background, 'transparent');
 });
 
+test('sea ice embeds retain their individual dataset keys and use the shorter volume title', () => {
+    for (const [dataset, title] of [
+        ['arcticvolume', 'Arctic Sea Ice Volume'], ['arctic', 'Arctic Sea Ice Extent'], ['antarctic', 'Antarctic Sea Ice Extent']
+    ]) {
+        assert.equal(readEmbedConfig(`?embed=1&dataset=${dataset}`).dataset, dataset);
+        assert.ok(buildEmbedCode('https://example.test/', { dataset }).includes(`title="${title} | Climate Spiral"`));
+    }
+});
+
 test('unavailable choices and malformed parameters fall back to safe defaults', () => {
     const parsed = readEmbedConfig('?embed=1&dataset=local&layout=grid&view=constructor&color=sample'
         + '&background=red%3Bdisplay%3Anone&play=true&controls=false&annotations=7&lineColor=123&source=other');

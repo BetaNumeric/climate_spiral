@@ -45,6 +45,7 @@ async function assertLayout(page, mobile) {
 }
 
 (async () => {
+  const { selectBrowserDataset } = await import('./browser-dataset.mjs');
   const browser = await chromium.launch({ channel: 'chrome', headless: true,
     args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'] });
   try {
@@ -55,12 +56,16 @@ async function assertLayout(page, mobile) {
       const context = await browser.newContext({ viewport, hasTouch: mobile, isMobile: mobile, serviceWorkers: 'block' });
       const page = await context.newPage(), errors = [];
       page.on('pageerror', error => errors.push(error.message));
-      await page.route('**/index.html', async route => {
+      await page.route(url => url.pathname.endsWith('/index.html'), async route => {
         const response = await route.fetch();
         await route.fulfill({ response, body: (await response.text()).replace('// --- Configuration ---', hooks + '// --- Configuration ---') });
       });
       const button = page.locator('#datasetBtn'), menu = page.locator('#datasetMenu');
       const north = menu.getByRole('menuitemradio', { name: 'Northern Hemisphere Temperature' });
+      const seaIce = menu.getByRole('menuitem', { name: 'Sea Ice', exact: true });
+      const iceVolume = menu.getByRole('menuitemradio', { name: 'Arctic Sea Ice Volume', exact: true });
+      const antarcticExtent = menu.getByRole('menuitemradio', { name: 'Antarctic Sea Ice Extent', exact: true });
+      const seaIceSeries = page.locator('#seaIceSeries');
       const press = locator => mobile ? locator.tap() : locator.click();
       const waitFor = key => page.waitForFunction(key => window.pickerTest?.ready(key), key);
       await page.goto(new URL('index.html', root).href);
@@ -93,7 +98,56 @@ async function assertLayout(page, mobile) {
       assert.equal(await page.locator('#datasetSelect').inputValue(), 'temperature');
       assert(await page.locator('#gistempRegion input[value="temperaturenorth"]').isChecked());
 
+      await press(button);
+      assert.equal(await seaIce.getAttribute('aria-expanded'), 'false');
+      assert.equal(await iceVolume.count(), 0, 'Sea Ice choices are hidden until expanded');
+      if (mobile) {
+        await press(seaIce);
+        assert.equal(await seaIce.getAttribute('aria-expanded'), 'true');
+        await press(antarcticExtent);
+      } else {
+        await page.keyboard.press('s');
+        await page.keyboard.press('s');
+        assert(await seaIce.evaluate(row => row === document.activeElement));
+        await page.keyboard.press('ArrowRight');
+        assert(await iceVolume.evaluate(row => row === document.activeElement), 'volume is the first sea ice choice');
+        await page.keyboard.press('ArrowLeft');
+        assert.equal(await seaIce.getAttribute('aria-expanded'), 'false');
+        assert(await seaIce.evaluate(row => row === document.activeElement));
+        await page.keyboard.press('Enter');
+        for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown');
+        assert(await antarcticExtent.evaluate(row => row === document.activeElement));
+        await page.keyboard.press('Enter');
+      }
+      await waitFor('antarctic');
+      assert.equal(await page.locator('#datasetTitle').textContent(), 'Antarctic Sea Ice Extent');
+      assert.equal(await page.locator('#datasetSelect option:checked').textContent(), 'Sea Ice');
+      assert(await seaIceSeries.locator('input[value="antarctic"]').isChecked());
+      await press(button);
+      assert.equal(await seaIce.getAttribute('aria-expanded'), 'true');
+      assert.equal(await antarcticExtent.getAttribute('aria-checked'), 'true');
+      await assertLayout(page, mobile);
+      await page.screenshot({ path: join(output, name + '-sea-ice-menu.png') });
+
       await press(page.locator('#settingsBtn'));
+      await page.locator('#datasetSelect').selectOption('sealevel');
+      await waitFor('sealevel');
+      assert.equal(await seaIceSeries.isVisible(), false);
+      await page.locator('#datasetSelect').selectOption({ label: 'Sea Ice' });
+      await waitFor('arcticvolume');
+      assert.equal(await page.locator('#datasetTitle').textContent(), 'Arctic Sea Ice Volume');
+      assert.match(await page.locator('#settingsSourceLink').textContent(), /PIOMAS/);
+      assert(await seaIceSeries.locator('input[value="arcticvolume"]').isChecked());
+      assert(await seaIceSeries.evaluate(group => group.scrollWidth <= group.clientWidth
+        && [...group.querySelectorAll('span')].every(text => text.scrollWidth <= text.clientWidth)), 'Sea Ice controls fit');
+      await page.screenshot({ path: join(output, name + '-sea-ice-settings.png') });
+      await press(seaIceSeries.getByText('Arctic extent', { exact: true }));
+      await waitFor('arctic');
+      assert.equal(await page.locator('#datasetTitle').textContent(), 'Arctic Sea Ice Extent');
+      if (!mobile) {
+        await selectBrowserDataset(page, 'antarctic');
+        await waitFor('antarctic');
+      }
       await page.locator('#datasetSelect').selectOption('sealevel');
       await waitFor('sealevel');
       assert.equal(await page.locator('#datasetTitle').textContent(), 'Global Sea Level');
@@ -180,6 +234,13 @@ async function assertLayout(page, mobile) {
       await press(autoHideLabel);
       assert.equal(await autoHideToggle.isChecked(), false);
       assert.equal(await button.evaluate(opener => opener.closest('#datasetHeader').classList.contains('control-hidden')), false);
+      if (!mobile) {
+        await page.goto(new URL('index.html?embed=full&dataset=antarctic', root).href);
+        await waitFor('antarctic');
+        assert.equal(await page.locator('#datasetTitle').textContent(), 'Antarctic Sea Ice Extent');
+        await press(button);
+        assert.equal(await antarcticExtent.getAttribute('aria-checked'), 'true');
+      }
       assert.deepEqual(errors, []);
       await context.close();
       console.log(name + ': picker, synchronized settings, layout, and auto-hide passed');

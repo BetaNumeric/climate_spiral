@@ -95,6 +95,7 @@ window.monthTest = {
 `;
 
 (async () => {
+  const { listBrowserDatasets, selectBrowserDataset } = await import('./browser-dataset.mjs');
   const browser = await chromium.launch({ channel: 'chrome', headless: true,
     args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'] });
   try {
@@ -201,10 +202,10 @@ window.monthTest = {
         await page.evaluate(() => document.getElementById('helpersToggle').click());
         assert.equal((await page.evaluate(() => monthTest.state())).guidesVisible, true);
         if (name === 'desktop') {
-          const datasets = await page.locator('#datasetSelect option').evaluateAll(options => options.map(option => option.value));
+          const datasets = await listBrowserDatasets(page);
           for (const dataset of datasets.filter(key => key !== 'temperature' && key !== 'local')) {
             const previousMesh = (await page.evaluate(() => monthTest.state())).mesh;
-            await page.selectOption('#datasetSelect', dataset, { force: true });
+            await selectBrowserDataset(page, dataset);
             await page.waitForFunction(mesh => monthTest.state().mesh !== mesh, previousMesh);
             await page.evaluate(() => { monthTest.graph(true); monthTest.view(Math.PI / 2, Math.PI / 2); });
             await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));

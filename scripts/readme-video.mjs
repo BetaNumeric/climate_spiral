@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { DEFAULT_VIDEO_PAUSE_SECONDS } from '../video-export.mjs';
+import { getDatasetByKey } from '../datasets.mjs';
 
 export function chooseReadmeCameraPaths(pick = randomInt) {
   const sequences = [
@@ -21,17 +22,8 @@ export function readmeVideoBitrate(duration) {
 }
 
 export const SECONDARY_DATASETS = [
-  { key: 'ocean', title: 'Ocean Temperature' },
-  { key: 'land', title: 'Land Temperature' },
-  { key: 'arctic', title: 'Arctic Sea Ice Extent' },
-  { key: 'antarctic', title: 'Antarctic Sea Ice Extent' },
-  { key: 'arcticvolume', title: 'Arctic Sea Ice Volume (PIOMAS)' },
-  { key: 'co2', title: 'Global CO2' },
-  { key: 'methane', title: 'Global Methane' },
-  { key: 'sealevel', title: 'Global Sea Level' },
-  { key: 'oceanph', title: 'Ocean Surface pH' },
-  { key: 'era5', title: 'Global Air Temperature' },
-];
+  'ocean', 'land', 'arctic', 'antarctic', 'arcticvolume', 'co2', 'methane', 'sealevel', 'oceanph', 'era5',
+].map(key => ({ key, title: getDatasetByKey(key).title }));
 
 const TOP_START = '<!-- README_VIDEO_TOP_START -->';
 const TOP_END = '<!-- README_VIDEO_TOP_END -->';

@@ -16,7 +16,7 @@ https://github.com/user-attachments/assets/e9098f92-b931-4660-8b3b-22b2ba63fcda
 
 <!-- README_VIDEO_BOTTOM_START -->
 <!-- README_VIDEO_DATASET: arcticvolume -->
-**Arctic Sea Ice Volume (PIOMAS)**
+**Arctic Sea Ice Volume**
 
 https://github.com/user-attachments/assets/8af3f108-87c0-43ef-9cb5-9549961e57a9
 <!-- README_VIDEO_BOTTOM_END -->
@@ -32,7 +32,7 @@ https://github.com/user-attachments/assets/8af3f108-87c0-43ef-9cb5-9549961e57a9
 | Land Temperature | Land surface air temperature anomaly, °C | [NOAA NCEI](https://www.ncei.noaa.gov/access/monitoring/climate-at-a-glance/global/time-series) | 1850 |
 | Arctic Sea Ice Extent | Extent, million km² | [NOAA/NSIDC](https://nsidc.org/data/g02135/versions/4) | 1978 |
 | Antarctic Sea Ice Extent | Extent, million km² | [NOAA/NSIDC](https://nsidc.org/data/g02135/versions/4) | 1978 |
-| Arctic Sea Ice Volume (PIOMAS) | Model-estimated volume, 10³ km³ | [PIOMAS](https://psc.apl.uw.edu/research/projects/arctic-sea-ice-volume-anomaly/) | 1979 |
+| Arctic Sea Ice Volume | Model-estimated volume, 10³ km³ | [PIOMAS](https://psc.apl.uw.edu/research/projects/arctic-sea-ice-volume-anomaly/) | 1979 |
 | Global CO2 | Atmospheric concentration at Mauna Loa, ppm | [NOAA GML](https://gml.noaa.gov/ccgg/trends/mlo.html) | 1958 |
 | Global Methane | Globally averaged marine surface concentration, ppb | [NOAA GML](https://gml.noaa.gov/ccgg/trends_ch4/) | 1983 |
 | Global Sea Level | Change in global mean sea level, mm | [CU Sea Level Research Group](https://sealevel.colorado.edu/) | 1993 |

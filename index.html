@@ -94,6 +94,11 @@
                     <label><input type="radio" name="era5Cadence" value="era5" checked><span>Monthly</span></label>
                     <label><input type="radio" name="era5Cadence" value="era5daily"><span>Daily</span></label>
                 </div>
+                <div id="seaIceSeries" class="layout-modes" data-dataset-variants="arcticvolume" role="radiogroup" aria-label="Sea Ice series" hidden>
+                    <label><input type="radio" name="seaIceSeries" value="arcticvolume" checked><span>Arctic volume</span></label>
+                    <label><input type="radio" name="seaIceSeries" value="arctic"><span>Arctic extent</span></label>
+                    <label><input type="radio" name="seaIceSeries" value="antarctic"><span>Antarctic extent</span></label>
+                </div>
                 <div id="localTemperatureControls" hidden>
                     <form id="localSearchForm" role="search" aria-label="Find a location">
                         <div class="local-search-field">
@@ -1360,17 +1365,31 @@
             }
         }
 
-        function getVideoFraming(layouts) {
-            let radius = layouts.includes(1) ? monthlyLayout.radius : getYearLabelRadius();
+        function getVideoFraming(views) {
+            const layouts = views.map(view => view.layout);
+            const spiralRadius = getYearLabelRadius();
+            const hasGraph = layouts.some(layout => layout > 0);
+            let radius = layouts.includes(1) ? monthlyLayout.radius : spiralRadius;
             if (Math.min(...layouts) < Math.max(...layouts)) {
                 // Reserve the entire unfolding envelope for the base framing.
-                radius = Math.max(getYearLabelRadius(), monthlyLayout.radius);
+                radius = Math.max(spiralRadius, monthlyLayout.radius);
                 for (let step = 0; step <= 40; step++) {
                     radius = Math.max(radius, unrollFrame(step / 40, monthlyLayout).radius);
                 }
             }
-            const framingHeight = layouts.every(layout => layout === 1) ? spiralHeight : getFramingHeight();
-            return { radius, height: framingHeight, scale: CONFIG.sceneScale,
+            const spiralHalfHeight = getFramingHeight() / 2;
+            const graphHalfHeight = spiralHeight / 2;
+            const tubeMargin = CONFIG.tubeRadius + 0.4;
+            const lastTick = yearLabelsGroup?.children.at(-1)?.position.y ?? spiralHeight;
+            const graph = hasGraph ? {
+                halfWidth: monthlyLayout.width / 2 + tubeMargin,
+                halfDepth: (monthlyLayout.maxRadius - monthlyLayout.minRadius) / 2 + tubeMargin,
+                halfHeight: graphHalfHeight + tubeMargin,
+                axisHalfHeight: yearLabelsGroup?.visible ? Math.max(graphHalfHeight + 4.25, lastTick - graphHalfHeight + 1.5) : null,
+            } : null;
+            return { radius, horizontalHalfWidth: hasGraph ? radius : spiralRadius + 2.5,
+                height: layouts.every(layout => layout === 1) ? spiralHeight : spiralHalfHeight * 2,
+                scale: CONFIG.sceneScale, spiralRadius, spiralHalfHeight, graph,
                 topFitRadius: fitTopView ? getTopFitRadius() : null };
         }
 
@@ -1664,7 +1683,7 @@
             const buttonGroup = document.getElementById('buttonGroup');
 
             Object.entries(DATASET_CONFIG).forEach(([key, dataset]) => {
-                if (!dataset.variantOf) datasetSelect.add(new Option(dataset.title, key));
+                if (!dataset.variantOf) datasetSelect.add(new Option(dataset.groupLabel ?? dataset.title, key));
             });
             const datasetVariants = document.querySelectorAll('[data-dataset-variants]');
             const datasetPicker = setupDatasetPicker({

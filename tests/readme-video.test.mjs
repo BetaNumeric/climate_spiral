@@ -63,7 +63,7 @@ test('monthly selection excludes the previous active dataset', () => {
     }
   }
   assert.equal(chooseSecondaryDataset(null, 'co2').key, 'co2');
-  assert.equal(chooseSecondaryDataset(null, 'arcticvolume').title, 'Arctic Sea Ice Volume (PIOMAS)');
+  assert.equal(chooseSecondaryDataset(null, 'arcticvolume').title, 'Arctic Sea Ice Volume');
   assert.throws(() => chooseSecondaryDataset(null, 'enso'));
 });
 
@@ -121,7 +121,7 @@ test('volume can be published as the secondary README example', () => {
     month: '2026-10',
   });
   assert.equal(previousSecondaryDataset(updated), 'arcticvolume');
-  assert.match(updated, /\*\*Arctic Sea Ice Volume \(PIOMAS\)\*\*/);
+  assert.match(updated, /\*\*Arctic Sea Ice Volume\*\*/);
 });
 
 test('README update rejects unexpected video URLs and broken markers', () => {

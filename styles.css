@@ -356,6 +356,8 @@ img {
     touch-action: pan-y;
 }
 .dataset-variant { padding-inline-start: 22px; color: #bbb; }
+.dataset-group-toggle .chevron { justify-self: center; width: 6px; height: 6px; color: #aaa; }
+.dataset-group-toggle[aria-expanded="true"] .chevron { transform: translateY(2px) rotate(225deg); }
 .dataset-option[aria-checked="true"] { background: #282828; color: #fff; }
 .dataset-option:hover { background: #333; }
 .dataset-option:focus-visible { outline: 1px solid #aebdef; outline-offset: -1px; }
@@ -662,6 +664,15 @@ a:hover { text-decoration: underline; }
 [data-dataset-variants][hidden] { display: none; }
 .layout-modes input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .layout-modes span { display: block; padding: 7px 10px; font-size: 0.8rem; color: #aaa; }
+#seaIceSeries label { min-width: 0; }
+#seaIceSeries span {
+    display: grid;
+    place-content: center;
+    box-sizing: border-box;
+    height: 100%;
+    padding-inline: 5px;
+    overflow-wrap: anywhere;
+}
 .layout-modes input:checked + span { color: #fff; background: #454545; }
 .layout-modes input:focus-visible + span { outline: 2px solid #8b9be1; outline-offset: -2px; }
 .layout-modes input:disabled + span { opacity: 0.5; cursor: default; }
