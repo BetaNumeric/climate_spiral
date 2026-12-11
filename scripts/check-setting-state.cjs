@@ -11,7 +11,8 @@ window.settingTest = {
   },
   state() {
     return { date: generatedGeometryData[Math.floor(animationIndex / (CONFIG.radialSegments * 6))].decimalYear,
-      mix: layoutMix, color: document.getElementById('colorMode').value, playing: isAnimating };
+      mix: layoutMix, color: document.getElementById('colorMode').value, playing: isAnimating,
+      spacing: CONFIG.heightPerYear, height: spiralHeight };
   },
   removeInterpolatedMonth() {
     this.change('interpolationToggle', true);
@@ -83,6 +84,7 @@ const fixture = [1950, 1952, 1954].map((year, i) => year + ' '
       });
       await page.goto('http://127.0.0.1:8000/index.html');
       await page.waitForFunction(() => window.settingTest?.ready());
+      await page.locator('#matchHeightsToggle').evaluate(input => input.click());
       await page.evaluate(() => settingTest.prepare());
       const cases = [
         ['colorMode', 'year'], ['tubeToggle', false], ['thicknessSlider', '0.3', 'input'],
@@ -93,11 +95,16 @@ const fixture = [1950, 1952, 1954].map((year, i) => year + ' '
         ['orthoToggle', false], ['orthoToggle', true], ['tubeToggle', true],
         ['tubeSides', '12'], ['thicknessSlider', '0.8', 'input'], ['tubeToggle', false],
         ['interpolationToggle', true], ['interpolationToggle', false],
+        ['matchHeightsToggle', true], ['matchHeightsToggle', false],
       ];
       for (const [id, value, type] of cases) {
         const result = await page.evaluate(({ id, value, type }) => settingTest.change(id, value, type), { id, value, type });
         assert.ok(result.bufferError < 1e-6, name + ': stale line position/color buffers for ' + id);
         assert.ok(result.lit > 30, name + ': canvas blank for ' + id);
+        if (id === 'matchHeightsToggle') {
+          assert.equal(result.after.spacing, value ? 1 : 0.24, 'A short record is capped, and manual spacing is restored');
+          assert.equal(result.after.height, 5 * result.after.spacing, 'Missing years still count toward the calendar span');
+        }
         for (const key of ['date', 'mix', 'playing', ...(id === 'colorMode' ? [] : ['color'])]) {
           assert.equal(result.after[key], result.before[key], name + ': ' + id + ' reset ' + key);
         }

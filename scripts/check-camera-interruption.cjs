@@ -32,13 +32,14 @@ window.interruptionTest = {
       controls.update();
       controls.dispatchEvent({ type: 'end' });
     } else {
+      if (!perspective) document.getElementById('matchHeightsToggle').click();
       setChartLayout('graph');
-      cameraController.setView('front');
+      cameraController.setView('front', perspective ? {} : { resetSpacing: true, duration: 1500 });
     }
   },
   state: () => ({ moving: cameraController.isAnimating, mix: layoutMix,
     polar: controls.getPolarAngle(), azimuth: controls.getAzimuthalAngle(), zoom: activeCamera.zoom,
-    enabled: controls.enabled, index: animationIndex }),
+    enabled: controls.enabled, index: animationIndex, matchHeights }),
   pixels() {
     renderer.render(scene, activeCamera);
     const canvas = document.createElement('canvas'); canvas.width = 240; canvas.height = 160;
@@ -106,6 +107,8 @@ function assertOrientation(actual, expected) {
           assert.equal(held.enabled, true);
           await page.waitForTimeout(500);
           assertOrientation(await state(), held);
+          if (!perspective && !snap) assert.equal((await state()).matchHeights, false,
+            'Cancelling the reset must leave manual spacing enabled');
           if (mobile) await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
           else await page.mouse.up();
           if (!snap) await page.waitForFunction(() => interruptionTest.state().mix === 1);

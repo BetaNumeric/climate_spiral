@@ -48,6 +48,8 @@ The shared `CONFIG.sceneScale` setting in [`index.html`](../index.html) controls
 
 **Fit Top View** is on by default and fits the orthographic spiral and month labels independently of the year stack. It blends that framing into the standard side-view framing based on camera tilt. Orthographic video paths fit the unwrapped graph to its projected width and height at each camera angle, with additional room for the opening arc only during the morph. Videos fit to the scene area left by the legend. Current-view exports fit an unwrapped graph at default zoom and preserve manual zoom and pan.
 
+**Match Heights** is on by default. It sets year spacing from the full calendar span, including gaps, to target the same height across datasets in the viewer and exports. It uses the manual slider's maximum for short records and leaves their height below the target if necessary. Double-clicking or double-tapping the canvas restores matched height during the camera reset. Turning matching off restores the previous manual spacing, or the default manual spacing of 0.24.
+
 `node scripts/check-setting-state.cjs` checks the appearance settings with a small sparse-history fixture on desktop and mobile. It verifies line position/color buffers before the first render, visible geometry, and retained layout, palette, playback state, and month. Interpolation changes retain the calendar date rather than a geometry index; removing an interpolated month selects the nearest available month without pausing playback.
 
 ## Data Updates

@@ -123,6 +123,8 @@ async function cameraView(page, polar, azimuth = 0) {
       await page.goto('http://127.0.0.1:8000/index.html');
       await page.waitForFunction(() => window.gestureTest?.ready());
       await page.evaluate(() => gestureTest.prepare());
+      const match = page.locator('#matchHeightsToggle');
+      const matchedSpacing = (await state(page)).spacing;
       assert.equal(await page.evaluate(() => matchMedia('(hover: none) and (pointer: coarse)').matches), mobile);
 
       const settings = page.locator('#settingsPanel');
@@ -194,6 +196,7 @@ async function cameraView(page, polar, azimuth = 0) {
         assert.equal((await state(page)).zoom, 1, 'Double-tap must still return to top from a tilted view');
         await doublePrimary(page, viewport, mobile);
         await cameraView(page, Math.PI / 2);
+        await match.evaluate(input => input.click());
         const front = await state(page);
         const stretched = await pinch(page, session, viewport, 2, 1.6, 'vertical');
         assert.ok(stretched.at(-1).spacing > front.spacing + 0.1);
@@ -207,17 +210,21 @@ async function cameraView(page, polar, azimuth = 0) {
         assert.ok((await state(page)).zoom > front.zoom * 1.2, 'Horizontal pinch still zooms in side view');
         assert.equal((await state(page)).spacing, wideSpacing);
         await doublePrimary(page, viewport, mobile);
-        await page.waitForFunction(previous => {
+        await page.waitForFunction(({ previous, target }) => {
           const view = gestureTest.state();
-          return view.cameraMoving && view.spacing > 0.24 && view.spacing < previous;
-        }, wideSpacing);
+          return view.cameraMoving && view.spacing > Math.min(previous, target) && view.spacing < Math.max(previous, target);
+        }, { previous: wideSpacing, target: matchedSpacing });
         await cameraView(page, 0);
-        assert.equal((await state(page)).spacing, 0.24);
+        assert.equal((await state(page)).spacing, matchedSpacing);
+        assert.equal(await match.isChecked(), true);
         assert.equal((await state(page)).index, front.index);
+        await match.evaluate(input => input.click());
+        assert.equal((await state(page)).spacing, wideSpacing, 'Manual spacing is retained after a reset');
+        await match.evaluate(input => input.click());
 
         await pinch(page, session, viewport, 2, 1.35, 'vertical');
         assert.ok((await state(page)).zoom > 1.2);
-        assert.equal((await state(page)).spacing, 0.24, 'Vertical pinch zooms from top');
+        assert.equal((await state(page)).spacing, matchedSpacing, 'Vertical pinch zooms from top');
         await doublePrimary(page, viewport, mobile);
         await cameraView(page, 0);
 
@@ -266,6 +273,7 @@ async function cameraView(page, polar, azimuth = 0) {
         await page.click('#settingsBtn');
         await doublePrimary(page, viewport, mobile);
         await cameraView(page, Math.PI / 2);
+        await match.evaluate(input => input.click());
         const front = await state(page);
         await page.keyboard.down('Shift');
         await page.mouse.wheel(0, -120);
@@ -276,7 +284,8 @@ async function cameraView(page, polar, azimuth = 0) {
         await page.waitForFunction(previous => gestureTest.state().zoom > previous, front.zoom);
         await doublePrimary(page, viewport, mobile);
         await cameraView(page, 0);
-        assert.equal((await state(page)).spacing, 0.24);
+        assert.equal((await state(page)).spacing, matchedSpacing);
+        assert.equal(await match.isChecked(), true);
         await page.keyboard.press('3');
         await cameraView(page, Math.PI / 2, Math.PI / 2);
         await doublePrimary(page, viewport, mobile);

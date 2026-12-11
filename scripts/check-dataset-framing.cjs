@@ -120,6 +120,12 @@ window.framingTest = {
       litPixels,
     };
   },
+  heightState() {
+    return { key: currentDatasetKey, height: spiralHeight, spacing: CONFIG.heightPerYear,
+      meshSpacing: spiralMesh.geometry.layoutMorph.builtSpacing,
+      clipHeight: getVideoFraming([{ layout: 1 }]).height,
+      framingHeight: getFramingHeight() };
+  },
 };
 `;
 
@@ -194,6 +200,11 @@ async function checkTopFit(page, name) {
       });
       await page.goto('http://127.0.0.1:8000/index.html');
       await page.waitForFunction(() => window.framingTest?.ready());
+      const match = page.locator('#matchHeightsToggle');
+      assert.equal(await match.isChecked(), true);
+      assert.equal(await page.locator('#spacingSlider').isDisabled(), true);
+      assert.ok(Math.abs((await page.evaluate(() => framingTest.heightState())).height - 35) < 1e-8);
+      await match.evaluate(input => input.click());
       const datasets = await listBrowserDatasets(page);
       assert.deepEqual(datasets, ['local', 'temperature', 'era5', 'ocean', 'land', 'arcticvolume', 'arctic', 'antarctic',
         'sealevel', 'oceanph', 'co2', 'methane']);
@@ -261,6 +272,35 @@ async function checkTopFit(page, name) {
         assert.ok(Math.abs(state.monthScreen[1] - states[0].monthScreen[1]) < 1e-4, state.dataset + ': label screen y');
         assert.ok(Math.abs(state.graphWidth - states[0].graphWidth) < 1e-6, state.dataset + ': graph width');
       }
+
+      const heightState = () => page.evaluate(() => framingTest.heightState());
+      const slider = page.locator('#spacingSlider');
+      assert.equal(await match.isChecked(), false);
+      await slider.evaluate(input => {
+        input.value = '0.35';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await match.evaluate(input => input.click());
+      assert.equal(await slider.isDisabled(), true);
+      const matched = [];
+      for (const key of ['temperature', 'arcticvolume']) {
+        await selectBrowserDataset(page, key);
+        await page.waitForFunction(key => framingTest.ready() && framingTest.heightState().key === key, key);
+        const state = await heightState();
+        assert.ok(Math.abs(state.height - 35) < 1e-8, key + ': target height');
+        assert.equal(state.framingHeight, 35, key + ': shared camera reference');
+        assert.equal(state.clipHeight, state.height, key + ': export uses the matched height');
+        assert.equal(state.meshSpacing, state.spacing, key + ': rebuilt geometry uses the exact spacing');
+        matched.push(state);
+      }
+      assert.ok(matched[1].spacing > matched[0].spacing, 'The shorter record needs more room per year');
+      const matchedBounds = await page.evaluate(() => framingTest.wrappedBounds('front'));
+      assert.ok(matchedBounds.bottom > 1 && matchedBounds.top < matchedBounds.height - 2
+        && matchedBounds.bottom < matchedBounds.top, 'Matched side view is visible and not clipped');
+      await page.screenshot({ path: join(output, name + '-matched-front.png') });
+      await match.evaluate(input => input.click());
+      assert.equal(await slider.isDisabled(), false);
+      assert.equal((await heightState()).spacing, 0.35, 'Turning off matching restores the previous manual spacing');
       assert.deepEqual(errors, []);
       assert.deepEqual(archivedRequests, [], 'Archived models must not be fetched');
       await context.close();

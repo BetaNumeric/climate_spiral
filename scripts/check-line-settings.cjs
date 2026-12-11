@@ -91,6 +91,7 @@ window.lineTest = {
       });
       await page.goto('http://127.0.0.1:8000/index.html');
       await page.waitForFunction(() => window.lineTest?.ready());
+      await page.locator('#matchHeightsToggle').evaluate(input => input.click());
       await page.evaluate(() => lineTest.prepare());
       await page.click('#settingsBtn');
       assert.deepEqual(await page.locator('.settings-body > details > summary').allTextContents(), ['View', 'Export', 'Data Source']);

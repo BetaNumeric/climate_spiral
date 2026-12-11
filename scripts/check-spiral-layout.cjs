@@ -195,6 +195,7 @@ const hooks = `
       });
       await page.goto('http://127.0.0.1:8000/index.html');
       await page.waitForFunction(() => window.layoutTest?.ready());
+      await page.locator('#matchHeightsToggle').evaluate(input => input.click());
       await page.evaluate(() => { layoutTest.pause(); layoutTest.seek(0.6); });
       const before = await page.evaluate(() => layoutTest.state());
       await page.click('#settingsBtn');

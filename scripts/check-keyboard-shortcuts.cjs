@@ -67,6 +67,7 @@ const settle = (page, mix) => page.waitForFunction(mix => !keyboardTest.state().
       });
       await page.goto('http://127.0.0.1:8000/index.html');
       await page.waitForFunction(() => window.keyboardTest?.ready());
+      await page.locator('#matchHeightsToggle').evaluate(input => input.click());
       await page.evaluate(() => keyboardTest.prepare());
       const stops = await page.evaluate(() => keyboardTest.stops());
       const calendarStops = await page.evaluate(() => keyboardTest.calendarStops());

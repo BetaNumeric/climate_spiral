@@ -166,7 +166,7 @@ export function createCameraController({ THREE, OrbitControls, canvas, getSceneS
 
     function canAdjustSpacing() {
         const { controls, activeCamera } = getSceneState();
-        return yearSpacing && controls?.enabled && activeCamera && !isBusy() && !cameraResetAnimation
+        return yearSpacing && yearSpacing.canAdjust?.() !== false && controls?.enabled && activeCamera && !isBusy() && !cameraResetAnimation
             && Math.abs(controls.getPolarAngle() - Math.PI / 2) <= SPACING_SIDE_ANGLE;
     }
 
