@@ -9,16 +9,16 @@ Explore monthly climate measurements in an interactive 3D spiral. Each turn repr
 ### Global Temperature
 
 <!-- README_VIDEO_TOP_START -->
-https://github.com/user-attachments/assets/cf87cf88-07fb-4e14-9253-923785aa3ac3
+https://github.com/user-attachments/assets/921d4d5e-8a83-4c69-acdc-2a3634d8a470
 <!-- README_VIDEO_TOP_END -->
 <!-- README_VIDEO_UPDATED: 2026-12 -->
 
 
 <!-- README_VIDEO_BOTTOM_START -->
-<!-- README_VIDEO_DATASET: arcticvolume -->
-**Arctic Sea Ice Volume**
+<!-- README_VIDEO_DATASET: land -->
+**Land Temperature**
 
-https://github.com/user-attachments/assets/13e88143-bc37-4d07-bd63-d48c5fb5a3f0
+https://github.com/user-attachments/assets/e2968b8d-5501-44ba-ba28-1cd563d8dee5
 <!-- README_VIDEO_BOTTOM_END -->
 
 ## Datasets
