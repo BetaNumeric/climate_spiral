@@ -653,7 +653,7 @@ a:hover { text-decoration: underline; }
 #localStationSelect { text-overflow: ellipsis; }
 #localStationDetails { margin: 0; color: #aaa; font-size: 0.75rem; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
 #localStationDetails:empty { display: none; }
-#localCountryDetails { margin: 0; color: #aaa; font-size: 0.75rem; line-height: 1.5; overflow-wrap: anywhere; }
+#localCountryDetails, #localCountrySourceNote { margin: 0; color: #aaa; font-size: 0.75rem; line-height: 1.5; overflow-wrap: anywhere; }
 .local-radius, .local-source { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .local-source[hidden] { display: none; }
 .local-source label { flex-shrink: 0; }
@@ -664,6 +664,8 @@ a:hover { text-decoration: underline; }
 [data-dataset-variants][hidden] { display: none; }
 .layout-modes input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .layout-modes span { display: block; padding: 7px 10px; font-size: 0.8rem; color: #aaa; }
+.spacing-modes label { flex: 1 1 auto; min-width: 0; text-align: center; }
+.spacing-modes span { display: grid; place-content: center; height: 100%; box-sizing: border-box; padding-inline: 5px; }
 #seaIceSeries label { min-width: 0; }
 #seaIceSeries span {
     display: grid;

@@ -4,8 +4,30 @@ async function installVideoSessionHook(page) {
     const source = (await response.text()).replaceAll('\r\n', '\n');
     const marker = '    return {\n        setupUI,';
     if (!source.includes(marker)) throw new Error('Video controller test hook marker is missing.');
-    await route.fulfill({ response, body: source.replace(marker,
-      '    return {\n        get testRecording() { return videoExport; },\n        get testPreview() { return videoPreview; },\n        setupUI,') });
+    await route.fulfill({ response, body: source.replace(marker, `    return {
+        get testRecording() { return videoExport; },
+        get testPreview() { return videoPreview; },
+        async captureTestFrame(index, { skip = false } = {}) {
+            const session = videoExport;
+            setVideoExportPaused(true);
+            while (session?.encoding) await new Promise(resolve => setTimeout(resolve, 0));
+            if (!session?.encoder || videoExport !== session) throw new Error('No active video encoder');
+            // Only tests that cancel the file can skip encoded frames.
+            if (skip) session.frameIndex = index;
+            if (session.frameIndex > index) throw new Error('Target frame has already been encoded');
+            const addFrame = session.encoder.addFrame;
+            session.encoder.addFrame = frame => {
+                const write = addFrame(frame);
+                if (frame === index) {
+                    session.encoder.addFrame = addFrame;
+                    setVideoExportPaused(true);
+                }
+                return write;
+            };
+            setVideoExportPaused(false);
+            return index + 1;
+        },
+        setupUI,`) });
   });
 }
 

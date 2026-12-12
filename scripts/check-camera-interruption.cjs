@@ -32,14 +32,14 @@ window.interruptionTest = {
       controls.update();
       controls.dispatchEvent({ type: 'end' });
     } else {
-      if (!perspective) document.getElementById('matchHeightsToggle').click();
+      if (!perspective) document.querySelector('input[name="yearSpacingMode"][value="manual"]').click();
       setChartLayout('graph');
       cameraController.setView('front', perspective ? {} : { resetSpacing: true, duration: 1500 });
     }
   },
   state: () => ({ moving: cameraController.isAnimating, mix: layoutMix,
     polar: controls.getPolarAngle(), azimuth: controls.getAzimuthalAngle(), zoom: activeCamera.zoom,
-    enabled: controls.enabled, index: animationIndex, matchHeights }),
+    enabled: controls.enabled, index: animationIndex, yearSpacingMode }),
   pixels() {
     renderer.render(scene, activeCamera);
     const canvas = document.createElement('canvas'); canvas.width = 240; canvas.height = 160;
@@ -107,7 +107,7 @@ function assertOrientation(actual, expected) {
           assert.equal(held.enabled, true);
           await page.waitForTimeout(500);
           assertOrientation(await state(), held);
-          if (!perspective && !snap) assert.equal((await state()).matchHeights, false,
+          if (!perspective && !snap) assert.equal((await state()).yearSpacingMode, 'manual',
             'Cancelling the reset must leave manual spacing enabled');
           if (mobile) await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
           else await page.mouse.up();

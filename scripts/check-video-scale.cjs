@@ -87,10 +87,8 @@ mkdirSync(output, { recursive: true });
             seekExportFrame(cameraProgress = 0) {
               const session = videoController.testRecording;
               const { startHoldFrames, drawSteps, turnFrames } = session.framePlan;
-              const nextFrame = startHoldFrames + drawSteps + Math.round(turnFrames * cameraProgress);
-              session.frameIndex = nextFrame - 1;
-              session.nextFrameAt = 0;
-              return nextFrame;
+              const frame = startHoldFrames + drawSteps + Math.round(turnFrames * cameraProgress) - 1;
+              return videoController.captureTestFrame(frame, { skip: true });
             },
           };
           // --- Configuration ---`) });

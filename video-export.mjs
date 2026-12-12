@@ -69,18 +69,19 @@ export function getVideoDimensions(preset, width, height, sourceWidth, sourceHei
 }
 
 export function getVideoOrbitFrame(radius, halfHeight, aspect, verticalFov = null,
-  sceneScale = 1, horizontalHalfWidth = radius) {
+  sceneScale = 1, horizontalHalfWidth = radius, minimumHalfHeight = 0) {
   if (!Number.isFinite(sceneScale) || sceneScale <= 0) throw new Error('Scene scale must be greater than zero.');
   const envelopeRadius = Math.hypot(radius, halfHeight);
-  const framingScale = 1.04 / sceneScale;
+  const scaledRadius = Math.max(envelopeRadius * 1.04 / sceneScale, minimumHalfHeight);
   // Orthographic tilt projects some height vertically, but never into the screen width.
   const visibleHalfHeight = verticalFov === null
-    ? Math.max(envelopeRadius * framingScale, horizontalHalfWidth / aspect)
-    : envelopeRadius * framingScale / Math.min(1, aspect);
+    ? Math.max(scaledRadius, horizontalHalfWidth / aspect)
+    : scaledRadius / Math.min(1, aspect);
   const halfFov = verticalFov === null ? null : verticalFov * Math.PI / 360;
   const distance = halfFov === null
     ? 2 * envelopeRadius + 10
-    : envelopeRadius * framingScale / Math.sin(Math.atan(Math.tan(halfFov) * Math.min(1, aspect)));
+    : Math.max(scaledRadius / Math.sin(Math.atan(Math.tan(halfFov) * Math.min(1, aspect))),
+      minimumHalfHeight > 0 ? radius + minimumHalfHeight / Math.tan(halfFov) : 0);
   return { visibleHalfHeight, distance, far: distance + 2 * envelopeRadius };
 }
 
@@ -104,13 +105,8 @@ export function getVideoGraphHalfHeight({ halfWidth, halfDepth, halfHeight, axis
   return fit * 1.035;
 }
 
-export function getVideoRecorderOptions(mimeType, width, height) {
-  return {
-    mimeType,
-    videoBitsPerSecond: Math.round(12000000 * Math.max(1, width * height / (1920 * 1080))),
-    // Request regular independently decodable frames for seeking in desktop players.
-    videoKeyFrameIntervalDuration: 500,
-  };
+export function getVideoBitrate(width, height) {
+  return Math.round(12000000 * Math.max(1, width * height / (1920 * 1080)));
 }
 
 export function getVideoFramePlan(observationCount, observationsPerFrame, steps, cadence = 'monthly') {

@@ -4,6 +4,8 @@ readme-videos/
 .cache/oras5/
 .cache/giomas/
 .cache/ghcn/
+.cache/berkeley-earth/
 archive/sea-ice-models/.cache/
 __pycache__/
 .cdsapirc
+/data/country-temperature/berkeley-preview/

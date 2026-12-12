@@ -32,12 +32,16 @@ window.framingTest = {
     activeCamera.position.copy(controls.target).add(new THREE.Vector3(0, 120, 0.0001));
     controls.update();
   },
-  wrappedBounds(view) {
+  viewBounds(view, layout = 0) {
     this.topView();
+    if (layout !== 0) { layoutMix = layout; applyLayout(); }
     if (view === 'front') {
       activeCamera.position.copy(controls.target).add(new THREE.Vector3(0, 0, 120));
       controls.update();
     }
+    return this.bounds();
+  },
+  bounds() {
     drawScene();
     const { width, height } = renderer.domElement;
     const gl = renderer.getContext();
@@ -122,9 +126,32 @@ window.framingTest = {
   },
   heightState() {
     return { key: currentDatasetKey, height: spiralHeight, spacing: CONFIG.heightPerYear,
+      years: endYear - startYear + 1, endYear, lineWidth: getLineWidth(),
+      visibleYears: yearLabelsGroup.children.filter(label => label.visible).length,
+      month: document.getElementById('infoMonth').textContent + ' ' + document.getElementById('infoYear').textContent,
       meshSpacing: spiralMesh.geometry.layoutMorph.builtSpacing,
       clipHeight: getVideoFraming([{ layout: 1 }]).height,
       framingHeight: getFramingHeight() };
+  },
+  addReferenceYear() {
+    const { input, source } = datasetLoader.current;
+    return datasetLoader.tryApplyData(input + '\\n' + (endYear + 1) + ' 40'.repeat(12), source);
+  },
+  loadLongRecord() {
+    const segments = document.getElementById('curveSegments');
+    segments.value = '3';
+    segments.dispatchEvent(new Event('change', { bubbles: true }));
+    const header = datasetLoader.current.input.split('\\n', 1)[0];
+    const rows = Array.from({ length: 340 }, (_, i) => (1681 + i) + ' 40'.repeat(12));
+    return datasetLoader.tryApplyData([header, ...rows].join('\\n'), 'Test fixture');
+  },
+  previewBounds(view) {
+    document.getElementById('videoCamera').value = view;
+    document.getElementById('videoViewList').replaceChildren();
+    videoController.startPreview();
+    if (!videoController.isPreviewing) throw new Error('Camera preview did not start');
+    try { return this.bounds(); }
+    finally { videoController.stopPreview(); }
   },
 };
 `;
@@ -144,7 +171,7 @@ async function checkTopFit(page, name) {
     && fitted.at(-1) - fitted.at(-2) < fitted[8] - fitted[7], name + ': zoom should ease into both endpoints');
 
   for (const view of ['top', 'front']) {
-    const { left, right, bottom, top, width, height, cameraTop } = await page.evaluate(view => framingTest.wrappedBounds(view), view);
+    const { left, right, bottom, top, width, height, cameraTop } = await page.evaluate(view => framingTest.viewBounds(view), view);
     assert.ok(Math.abs(cameraTop - fitted[view === 'top' ? 0 : fitted.length - 1]) < 1e-8,
       name + ' ' + view + ': rendered framing does not follow the tilt');
     assert.ok(left >= 2 && right < width - 2 && bottom >= 2 && top < height - 2 && right > left,
@@ -193,18 +220,23 @@ async function checkTopFit(page, name) {
         return route.fulfill({ path: join(__dirname, '..', 'node_modules', 'three', modulePath),
           contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } });
       });
-      await page.route('**/index.html', async route => {
+      await page.route(/\/index\.html(?:\?.*)?$/, async route => {
         const response = await route.fetch();
         await route.fulfill({ response, body: (await response.text()).replace('// --- Configuration ---',
           hooks + '// --- Configuration ---') });
       });
       await page.goto('http://127.0.0.1:8000/index.html');
       await page.waitForFunction(() => window.framingTest?.ready());
-      const match = page.locator('#matchHeightsToggle');
+      const spacingOption = mode => page.locator(`input[name="yearSpacingMode"][value="${mode}"]`);
+      const setSpacingMode = mode => spacingOption(mode).evaluate(input => input.click());
+      const match = spacingOption('matched');
+      const heightState = () => page.evaluate(() => framingTest.heightState());
       assert.equal(await match.isChecked(), true);
       assert.equal(await page.locator('#spacingSlider').isDisabled(), true);
-      assert.ok(Math.abs((await page.evaluate(() => framingTest.heightState())).height - 35) < 1e-8);
-      await match.evaluate(input => input.click());
+      const initial = await heightState();
+      assert.equal(initial.framingHeight, initial.years * initial.lineWidth);
+      assert.equal(initial.spacing, initial.lineWidth, 'Global Temperature uses its Tight Fit pitch');
+      await setSpacingMode('manual');
       const datasets = await listBrowserDatasets(page);
       assert.deepEqual(datasets, ['local', 'temperature', 'era5', 'ocean', 'land', 'arcticvolume', 'arctic', 'antarctic',
         'sealevel', 'oceanph', 'co2', 'methane']);
@@ -225,7 +257,7 @@ async function checkTopFit(page, name) {
         }
         if (dataset === 'temperature') {
           for (const view of ['top', 'front']) {
-            const { left, right, bottom, top, width, height } = await page.evaluate(view => framingTest.wrappedBounds(view), view);
+            const { left, right, bottom, top, width, height } = await page.evaluate(view => framingTest.viewBounds(view), view);
             assert.ok(left >= 2 && right < width - 2 && bottom >= 2 && top < height - 2,
               name + ' ' + view + ': visible geometry touches the canvas edge');
             assert.ok((right - left) / Math.min(width, height) > (name === 'mobile' ? 0.84 : 0.8),
@@ -273,34 +305,103 @@ async function checkTopFit(page, name) {
         assert.ok(Math.abs(state.graphWidth - states[0].graphWidth) < 1e-6, state.dataset + ': graph width');
       }
 
-      const heightState = () => page.evaluate(() => framingTest.heightState());
       const slider = page.locator('#spacingSlider');
       assert.equal(await match.isChecked(), false);
       await slider.evaluate(input => {
         input.value = '0.35';
         input.dispatchEvent(new Event('input', { bubbles: true }));
       });
-      await match.evaluate(input => input.click());
+      await setSpacingMode('matched');
       assert.equal(await slider.isDisabled(), true);
-      const matched = [];
-      for (const key of ['temperature', 'arcticvolume']) {
-        await selectBrowserDataset(page, key);
-        await page.waitForFunction(key => framingTest.ready() && framingTest.heightState().key === key, key);
-        const state = await heightState();
-        assert.ok(Math.abs(state.height - 35) < 1e-8, key + ': target height');
-        assert.equal(state.framingHeight, 35, key + ': shared camera reference');
-        assert.equal(state.clipHeight, state.height, key + ': export uses the matched height');
-        assert.equal(state.meshSpacing, state.spacing, key + ': rebuilt geometry uses the exact spacing');
-        matched.push(state);
-      }
-      assert.ok(matched[1].spacing > matched[0].spacing, 'The shorter record needs more room per year');
-      const matchedBounds = await page.evaluate(() => framingTest.wrappedBounds('front'));
+      const setWidth = value => page.locator('#thicknessSlider').evaluate((input, value) => {
+        input.value = value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }, value);
+      await selectBrowserDataset(page, 'temperature');
+      await page.waitForFunction(() => framingTest.ready() && framingTest.heightState().key === 'temperature');
+      assert.equal(await page.evaluate(() => framingTest.addReferenceYear()), null);
+      assert.ok(Math.abs((await heightState()).height - initial.height - initial.lineWidth) < 1e-8);
+      await setWidth('0.8');
+      const updated = await heightState();
+      assert.equal(updated.years, initial.years + 1);
+      assert.equal(updated.spacing, updated.lineWidth);
+      await setSpacingMode('tight');
+      assert.equal((await heightState()).height, updated.height);
+      await setSpacingMode('matched');
+
+      await selectBrowserDataset(page, 'arcticvolume');
+      await page.waitForFunction(() => framingTest.ready() && framingTest.heightState().key === 'arcticvolume');
+      const matched = await heightState();
+      assert.ok(Math.abs(matched.height - updated.height) < 1e-8, 'A shorter record matches the updated reference');
+      assert.ok(matched.spacing > updated.spacing, 'The shorter record needs more room per year');
+      assert.equal(matched.framingHeight, Math.max(updated.height, matched.height));
+      assert.equal(matched.clipHeight, matched.height, 'Export uses the matched height');
+      assert.equal(matched.meshSpacing, matched.spacing, 'Rebuilt geometry uses the exact spacing');
+      const matchedBounds = await page.evaluate(() => framingTest.viewBounds('front'));
       assert.ok(matchedBounds.bottom > 1 && matchedBounds.top < matchedBounds.height - 2
         && matchedBounds.bottom < matchedBounds.top, 'Matched side view is visible and not clipped');
       await page.screenshot({ path: join(output, name + '-matched-front.png') });
-      await match.evaluate(input => input.click());
+      await setSpacingMode('manual');
       assert.equal(await slider.isDisabled(), false);
       assert.equal((await heightState()).spacing, 0.35, 'Turning off matching restores the previous manual spacing');
+
+      await selectBrowserDataset(page, 'temperaturenorth');
+      await page.waitForFunction(() => framingTest.ready() && framingTest.heightState().key === 'temperaturenorth');
+      assert.equal(await page.evaluate(() => framingTest.loadLongRecord()), null);
+      await setWidth('1.5');
+      await setSpacingMode('matched');
+      const long = await heightState();
+      assert.ok(Math.abs(long.spacing - long.lineWidth * 1.05) < 1e-8);
+      assert.equal(long.height, long.years * long.spacing);
+      assert.ok(long.height > 100 && long.framingHeight === long.height);
+      const fitTop = (await page.evaluate(() => framingTest.viewBounds('top'))).cameraTop;
+      for (const [view, layout] of [['spiral-front', 0], ['graph-front', 1]]) {
+        const bounds = await page.evaluate(layout => framingTest.viewBounds('front', layout), layout);
+        const toolbarTop = await page.locator('#bottomWrapper').evaluate(bar => bar.getBoundingClientRect().top / innerHeight);
+        assert.ok(bounds.bottom / bounds.height > 1 - toolbarTop, `${name} ${view}: stack overlaps the bottom controls`);
+        const preview = await page.evaluate(view => framingTest.previewBounds(view), view);
+        for (const each of [bounds, preview]) {
+          assert.ok(each.bottom >= 2 && each.top < each.height - 2 && each.top - each.bottom > each.height * 0.65,
+            `${name} ${view}: tall stack should fill the frame without clipping: ${JSON.stringify(each)}`);
+        }
+        await page.screenshot({ path: join(output, name + '-long-' + view + '.png') });
+      }
+
+      const before = await heightState();
+      await page.click('#settingsBtn');
+      await page.locator('#viewSettings > summary').click();
+      await page.getByText('Tight Fit', { exact: true }).click();
+      assert.equal(await spacingOption('tight').isChecked(), true);
+      assert.ok(await page.locator('.settings-body').evaluate(body => body.scrollWidth <= body.clientWidth));
+      await page.screenshot({ path: join(output, name + '-tight-fit-settings.png') });
+      await page.getByRole('button', { name: 'Close settings' }).click();
+      let tight = await heightState();
+      assert.equal(tight.spacing, tight.lineWidth);
+      assert.equal(tight.meshSpacing, tight.spacing);
+      assert.equal(tight.month, before.month);
+      assert.equal(await slider.isDisabled(), true);
+      await page.locator('#tubeToggle').evaluate(input => input.click());
+      await setWidth('0.05');
+      tight = await heightState();
+      assert.equal(tight.spacing, tight.lineWidth);
+      assert.equal(tight.meshSpacing, tight.spacing);
+      assert.equal(tight.month, before.month);
+      assert.ok(tight.visibleYears < long.visibleYears && tight.visibleYears > 0);
+      assert.ok(Math.abs((await page.evaluate(() => framingTest.viewBounds('top'))).cameraTop - fitTop) < 1e-8);
+      await setSpacingMode('manual');
+      assert.equal((await heightState()).spacing, 0.35);
+      if (name === 'desktop') {
+        await page.route('**/data/GLB.Ts+dSST.txt', async route => {
+          const response = await route.fetch();
+          await route.fulfill({ response, body: (await response.text()) + '\n' + updated.endYear + ' 40'.repeat(12) });
+        });
+        await page.goto('http://127.0.0.1:8000/index.html?embed=1&dataset=arcticvolume');
+        await page.waitForFunction(() => window.framingTest?.ready());
+        const embedded = await heightState();
+        assert.equal(embedded.key, 'arcticvolume');
+        assert.ok(Math.abs(embedded.height - updated.years * initial.lineWidth) < 1e-8,
+          'A direct embed loads the bundled temperature reference before fitting the dataset');
+      }
       assert.deepEqual(errors, []);
       assert.deepEqual(archivedRequests, [], 'Archived models must not be fetched');
       await context.close();

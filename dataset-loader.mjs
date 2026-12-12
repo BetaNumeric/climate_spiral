@@ -6,7 +6,7 @@ const INVALID_DATA = 'Invalid Data';
 const SPARSE_DATA = 'At least two connected observations are needed.';
 
 export function createDatasetLoader({
-    getActiveDatasetKey, onData, onStatus, onSource, localData, getLocalTemperatureDisplay = () => 'anomaly',
+    getActiveDatasetKey, onData, onStatus, onSource, localData, prepareBundled, getLocalTemperatureDisplay = () => 'anomaly',
     fetchData = fetch, timeoutMs = 30000
 }) {
     let activeRequest = null;
@@ -83,6 +83,8 @@ export function createDatasetLoader({
         const request = begin();
         const publishedLocal = request.key === 'local' && loadLocalSnapshot;
         try {
+            if (prepareBundled) await prepareBundled(request.key, url => fetchText(url, request, true));
+            if (!isCurrent(request)) return;
             if (request.key === 'local' && !publishedLocal) return await localData.activate();
             onStatus('Loading data...');
             const input = publishedLocal

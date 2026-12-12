@@ -24,9 +24,14 @@ window.settingTest = {
     return result;
   },
   change(id, value, type = 'change') {
-    const before = this.state(), input = document.getElementById(id);
-    if (input.type === 'checkbox') input.checked = value; else input.value = value;
-    input.dispatchEvent(new Event(type, { bubbles: true }));
+    const before = this.state();
+    if (id === 'yearSpacingMode') {
+      document.querySelector('input[name="yearSpacingMode"][value="' + value + '"]').click();
+    } else {
+      const input = document.getElementById(id);
+      if (input.type === 'checkbox') input.checked = value; else input.value = value;
+      input.dispatchEvent(new Event(type, { bubbles: true }));
+    }
     const after = this.state();
     let bufferError = 0;
     if (spiralLine) {
@@ -84,7 +89,7 @@ const fixture = [1950, 1952, 1954].map((year, i) => year + ' '
       });
       await page.goto('http://127.0.0.1:8000/index.html');
       await page.waitForFunction(() => window.settingTest?.ready());
-      await page.locator('#matchHeightsToggle').evaluate(input => input.click());
+      await page.locator('input[name="yearSpacingMode"][value="manual"]').evaluate(input => input.click());
       await page.evaluate(() => settingTest.prepare());
       const cases = [
         ['colorMode', 'year'], ['tubeToggle', false], ['thicknessSlider', '0.3', 'input'],
@@ -95,14 +100,15 @@ const fixture = [1950, 1952, 1954].map((year, i) => year + ' '
         ['orthoToggle', false], ['orthoToggle', true], ['tubeToggle', true],
         ['tubeSides', '12'], ['thicknessSlider', '0.8', 'input'], ['tubeToggle', false],
         ['interpolationToggle', true], ['interpolationToggle', false],
-        ['matchHeightsToggle', true], ['matchHeightsToggle', false],
+        ['yearSpacingMode', 'matched'], ['yearSpacingMode', 'tight'], ['yearSpacingMode', 'manual'],
       ];
       for (const [id, value, type] of cases) {
         const result = await page.evaluate(({ id, value, type }) => settingTest.change(id, value, type), { id, value, type });
         assert.ok(result.bufferError < 1e-6, name + ': stale line position/color buffers for ' + id);
         assert.ok(result.lit > 30, name + ': canvas blank for ' + id);
-        if (id === 'matchHeightsToggle') {
-          assert.equal(result.after.spacing, value ? 1 : 0.24, 'A short record is capped, and manual spacing is restored');
+        if (id === 'yearSpacingMode') {
+          const expected = { matched: 1, tight: 0.24 * 0.8, manual: 0.24 };
+          assert.equal(result.after.spacing, expected[value], 'A short record follows the selected mode');
           assert.equal(result.after.height, 5 * result.after.spacing, 'Missing years still count toward the calendar span');
         }
         for (const key of ['date', 'mix', 'playing', ...(id === 'colorMode' ? [] : ['color'])]) {

@@ -10,6 +10,20 @@ export function areAdjacentMonths(a, b) {
   return calendarMonth(b) - calendarMonth(a) <= 1;
 }
 
+export function matchedYearSpacing(years, lineWidth, targetHeight, maxSpacing) {
+  const targetSpacing = targetHeight / years;
+  const clearance = Math.min(lineWidth * 0.05, Math.max(0, lineWidth - targetSpacing));
+  return Math.max(lineWidth + clearance, Math.min(targetSpacing, maxSpacing));
+}
+
+export function yearLabelInterval(spacing) {
+  if (spacing <= 0) return Infinity;
+  // Keep the 1.5-world-unit glyphs apart with familiar 10, 20, 50, ... year intervals.
+  const decades = Math.max(1, 1.5 / (spacing * 10));
+  const magnitude = 10 ** Math.floor(Math.log10(decades));
+  return 10 * magnitude * [1, 2, 5, 10].find(step => step * magnitude >= decades);
+}
+
 export function fitTopHalfHeight(baseHalfHeight, topRadius, aspect, polar, layout) {
   const topHalfHeight = topRadius / Math.min(1, aspect);
   // Blend endpoint sizes by tilt, not by the changing diagonal silhouette.

@@ -122,6 +122,11 @@
                             <option value="era5">Local estimate (ERA5-Land)</option>
                         </select>
                     </div>
+                    <div class="local-source" hidden>
+                        <label for="localCountrySource">Source</label>
+                        <select id="localCountrySource"></select>
+                    </div>
+                    <p id="localCountrySourceNote" hidden></p>
                     <p id="localCountryDetails" hidden></p>
                     <div id="localStationFields" hidden>
                         <div class="local-radius">
@@ -189,14 +194,12 @@
                             <label for="spacingSlider">Year Spacing</label>
                             <output id="spacingValue" class="slider-val" for="spacingSlider">0.24</output>
                         </div>
-                        <input type="range" id="spacingSlider" min="0.0" max="1.0" step="0.01" value="0.24">
-                    </div>
-                    <div class="setting-row">
-                        <label for="matchHeightsToggle">Match Heights</label>
-                        <span class="switch">
-                            <input type="checkbox" id="matchHeightsToggle" autocomplete="off" checked>
-                            <span class="slider-switch"></span>
-                        </span>
+                        <div class="layout-modes spacing-modes" role="radiogroup" aria-label="Year spacing mode">
+                            <label><input type="radio" name="yearSpacingMode" value="manual" autocomplete="off"><span>Manual</span></label>
+                            <label><input type="radio" name="yearSpacingMode" value="matched" autocomplete="off" checked><span>Match Heights</span></label>
+                            <label><input type="radio" name="yearSpacingMode" value="tight" autocomplete="off"><span>Tight Fit</span></label>
+                        </div>
+                        <input type="range" id="spacingSlider" min="0.0" max="1.0" step="0.01" value="0.24" disabled>
                     </div>
                     <div class="setting-row">
                         <label for="tubeToggle">3D Tube</label>
@@ -528,9 +531,11 @@
         import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
         import { createSpiralSvg } from './svg-export.mjs';
         import { calendarYear, layoutEase, graphLayout, unrollPolar, unrollFrame, areAdjacentMonths,
-            monthLabelOpacity, graphYearLabelOffset, verticalGuidePosition, fitTopHalfHeight } from './spiral-layout.mjs';
+            monthLabelOpacity, graphYearLabelOffset, verticalGuidePosition, fitTopHalfHeight, matchedYearSpacing,
+            yearLabelInterval } from './spiral-layout.mjs';
         import { VIDEO_EXPORT_FPS } from './video-export.mjs';
-        import { DATASET_CONFIG, getDatasetByKey, getDatasetPresentation, getObservationTime, hasRenderableData } from './datasets.mjs';
+        import { DATASET_CONFIG, getDatasetByKey, getDatasetPresentation, getObservationTime, hasRenderableData,
+            parseDatasetData } from './datasets.mjs';
         import { createDatasetLoader } from './dataset-loader.mjs';
         import { setupDatasetPicker } from './dataset-picker.mjs';
         import { setupAutoHideControls } from './auto-hide-controls.mjs';
@@ -540,6 +545,8 @@
             formatReferenceValue, getLegendPercent } from './dataset-display.mjs';
         import { localTemperatureRange, localLocationKey } from './local-temperature-data.mjs';
         import { setupLocalTemperature } from './local-temperature-ui.mjs';
+        import { BERKELEY_COUNTRY_CREDIT, BERKELEY_COUNTRY_HREF, BERKELEY_COUNTRY_ID, BERKELEY_COUNTRY_LICENSE,
+            BERKELEY_COUNTRY_SOURCE } from './country-temperature-data.mjs';
         import { SEA_LEVEL_TICKS, seaLevelMmToSpiralValue } from './sea-level-data.mjs';
         import { METHANE_TICKS, methanePpbToSpiralValue } from './methane-data.mjs';
         import { OCEAN_PH_TICKS, oceanPhToSpiralValue } from './ocean-ph-data.mjs';
@@ -549,7 +556,7 @@
         const spiralGeometry = createSpiralGeometry(THREE);
         const DEFAULT_TUBE_RADIUS = 0.12;
         const DEFAULT_YEAR_SPACING = 0.24;
-        const MATCHED_SPIRAL_HEIGHT = 35; // Approximate height of Global Temperature at default spacing.
+        const FALLBACK_TEMPERATURE_YEARS = 147;
         const TUBE_CAP_DIFFUSE = 0.6;
         const CONFIG = {
             radiusBase: 10,       
@@ -583,6 +590,7 @@
         let scene, renderer, controls;
         let perspectiveCamera, orthographicCamera, activeCamera;
         let viewerAspect;
+        let viewerStackScale = 1;
         let spiralMesh, spiralLine, endCapMesh;
         let provisionalTip = null;
         let yearLabelsGroup, monthLabelsGroup; 
@@ -590,7 +598,8 @@
         let yearIndicatorMesh, yearIndicatorTexture, yearIndicatorContext;
         let lastDrawnYear = -1; 
         let spiralHeight = 0; 
-        let matchHeights = document.getElementById('matchHeightsToggle').checked;
+        let temperatureReferenceYears = null;
+        let yearSpacingMode = 'matched';
         let manualYearSpacing = DEFAULT_YEAR_SPACING;
         let resetFramingHeight = null;
         let pendingYearSpacing = null;
@@ -646,6 +655,16 @@
         const datasetLoader = createDatasetLoader({
             getActiveDatasetKey: () => currentDatasetKey,
             getLocalTemperatureDisplay: getLocalTemperatureMode,
+            async prepareBundled(key, readText) {
+                if (key === 'temperature' || temperatureReferenceYears !== null) return;
+                try {
+                    const input = await readText(DATASET_CONFIG.temperature.localPath);
+                    const data = parseDatasetData(input, 'temperature');
+                    if (hasRenderableData(data)) temperatureReferenceYears = data.at(-1).year - data[0].year + 1;
+                } catch {
+                    // A missing reference should not block other datasets from opening.
+                }
+            },
             onData: ({ data, input, key, source }) => {
                 videoController.cancel('Export cancelled: the dataset changed.');
                 if (key === 'local') {
@@ -698,7 +717,7 @@
             scene = new THREE.Scene();
 
             const [width, height] = getViewerSize();
-            viewerAspect = width / height;
+            updateViewerFrameSize(width, height);
             renderer = new THREE.WebGLRenderer({ antialias: true, alpha: Boolean(embed) });
             if (embed) {
                 const transparent = embed.background === 'transparent';
@@ -745,24 +764,25 @@
                 onViewChange: invalidateScene,
                 onCanvasTap: () => revealControlsOnTap?.(),
                 yearSpacing: {
-                    canAdjust: () => !matchHeights,
+                    canAdjust: () => yearSpacingMode === 'manual',
                     adjust(delta) {
-                        if (matchHeights) return;
+                        if (yearSpacingMode !== 'manual') return;
                         pendingYearSpacing = clampYearSpacing((pendingYearSpacing ?? CONFIG.heightPerYear) + delta);
                         requestSceneFrame();
                     },
                     beginReset() {
-                        if (matchHeights || !spiralMesh) return null;
+                        if (yearSpacingMode !== 'manual' || !spiralMesh) return null;
                         applyPendingYearSpacing();
                         const start = CONFIG.heightPerYear;
-                        const target = getMatchedYearSpacing();
+                        const target = getYearSpacing('matched');
                         const startFraming = getFramingHeight();
+                        const targetFraming = Math.max(getMatchedHeight(), (endYear - startYear + 1) * target);
                         if (resetFramingHeight === null) manualYearSpacing = start;
                         resetFramingHeight = startFraming;
                         return progress => {
-                            resetFramingHeight = THREE.MathUtils.lerp(startFraming, MATCHED_SPIRAL_HEIGHT, progress);
+                            resetFramingHeight = THREE.MathUtils.lerp(startFraming, targetFraming, progress);
                             previewYearSpacing(THREE.MathUtils.lerp(start, target, progress), false);
-                            if (progress === 1) setMatchHeights(true);
+                            if (progress === 1) setYearSpacingMode('matched');
                             updateOrthographicFrustum();
                         };
                     },
@@ -779,10 +799,10 @@
                     layoutMix, animationIndex, isAnimating, totalIndices, currentDatasetKey, startYear, endYear,
                     localSnapshot, localTemperatureMode: getLocalTemperatureMode(), spiralHeight }),
                 getActiveColorDisplay, getFraming: getVideoFraming, finishLayoutTransition,
-                getCurrentFitHalfHeight: (aspect, polar) => fitTopView && getLayoutBend() < 1
-                    ? getOrthographicHalfHeight(aspect, polar, true) : null,
+                getCurrentFitHalfHeight: (aspect, polar) => getLayoutBend() < 1
+                    ? getOrthographicHalfHeight(aspect, polar, fitTopView) : null,
                 cancelLocalLoad: () => localControls?.cancel(),
-                setPlaybackPosition, toggleAnimation,
+                setPlaybackPosition, toggleAnimation, requestFrame: requestSceneFrame,
                 setLayoutMix: mix => { layoutMix = mix; applyLayout(false); },
                 advanceToObservation: observationIndex => {
                     animationIndex = timelineStops[observationIndex];
@@ -871,8 +891,11 @@
         function usesMonthEndLabels() { return currentDatasetKey === 'era5' || isDaily(); }
         function getPlaybackRate() { return isDaily() ? daysPerFrame : monthsPerFrame; }
         function getSpiralRadialSegments() { return isDaily() ? 1 : CONFIG.radialSegments; }
+        function getMonthlyLineWidth() {
+            return 2 * DEFAULT_TUBE_RADIUS * document.getElementById('thicknessSlider').valueAsNumber;
+        }
         function getLineWidth() {
-            return DEFAULT_TUBE_RADIUS * (isDaily() ? 1 : 2) * document.getElementById('thicknessSlider').valueAsNumber;
+            return getMonthlyLineWidth() * (isDaily() ? 0.5 : 1);
         }
 
         function getObservationDate(decimalYear, provisional = null) {
@@ -1019,11 +1042,27 @@
             return CONFIG.outerRadius + CONFIG.monthLabelOffset + CONFIG.yearLabelOffset;
         }
 
+        function getMatchedHeight(monthlyWidth = getMonthlyLineWidth()) {
+            return (temperatureReferenceYears ?? FALLBACK_TEMPERATURE_YEARS) * monthlyWidth;
+        }
+
         function getFramingHeight() {
             if (resetFramingHeight !== null) return resetFramingHeight;
-            if (matchHeights) return MATCHED_SPIRAL_HEIGHT;
+            if (yearSpacingMode === 'matched') return Math.max(getMatchedHeight(), spiralHeight);
+            if (yearSpacingMode === 'tight') return spiralHeight;
             const referenceHeight = (new Date().getUTCFullYear() - CONFIG.framingStartYear + 1) * CONFIG.heightPerYear;
             return Math.max(spiralHeight, referenceHeight);
+        }
+
+        function getYearAxisHalfHeight() {
+            if (!yearLabelsGroup?.visible) return null;
+            const lastTick = yearLabelsGroup.lastVisibleTick ?? spiralHeight;
+            const halfHeight = spiralHeight / 2;
+            return Math.max(halfHeight + 4.25, lastTick - halfHeight + 1.5);
+        }
+
+        function getSideFitHalfHeight() {
+            return Math.max(spiralHeight / 2 + getLineWidth() / 2 + 0.4, getYearAxisHalfHeight() ?? 0);
         }
 
         function setSpiralTargetY(targetY) {
@@ -1223,6 +1262,7 @@
                         mode: mode.value,
                         dataset: currentDatasetKey,
                         country: localSnapshot?.country?.code,
+                        countrySource: localSnapshot?.source === BERKELEY_COUNTRY_SOURCE ? BERKELEY_COUNTRY_ID : undefined,
                         station: localSnapshot?.station?.id,
                         display: getLocalTemperatureMode(),
                         locationName: localSnapshot && getEmbedLocationName(localSnapshot),
@@ -1307,6 +1347,11 @@
             spiralClone.geometry.setDrawRange(0, Infinity);
             if (provisionalTip) spiralClone.userData.provisionalEndpoint = { ...provisionalTip,
                 source: getActiveDataset().sourceLabel, note: 'Mean of available daily anomalies' };
+            if (localSnapshot?.source === BERKELEY_COUNTRY_SOURCE) spiralClone.userData.dataAttribution = {
+                source: BERKELEY_COUNTRY_CREDIT, sourceUrl: BERKELEY_COUNTRY_HREF, licenseUrl: BERKELEY_COUNTRY_LICENSE,
+                location: localSnapshot.location.name, release: localSnapshot.release, through: localSnapshot.through,
+                note: 'Adapted from the monthly country time series.'
+            };
 
             const disposeExport = () => {
                 spiralClone.geometry.dispose();
@@ -1371,7 +1416,7 @@
                     title: location ? dataset.title + ' - ' + location : dataset.title,
                     subtitle: startYear + '-' + year + ' | ' + dataset.metricLabel,
                     description: dataset.description,
-                    sourceLabel: dataset.sourceLabel, sourceHref: dataset.sourceHref,
+                    sourceLabel: dataset.sourceLabel, sourceHref: dataset.sourceHref, licenseHref: dataset.licenseHref,
                     legend, legendPercent, endYear: year, endDate, endValue: formatMetricValue(last.displayValue),
                     endIsProvisional: Boolean(provisionalTip),
                 });
@@ -1403,17 +1448,16 @@
             }
             const spiralHalfHeight = getFramingHeight() / 2;
             const graphHalfHeight = spiralHeight / 2;
-            const tubeMargin = CONFIG.tubeRadius + 0.4;
-            const lastTick = yearLabelsGroup?.children.at(-1)?.position.y ?? spiralHeight;
+            const tubeMargin = getLineWidth() / 2 + 0.4;
             const graph = hasGraph ? {
                 halfWidth: monthlyLayout.width / 2 + tubeMargin,
                 halfDepth: (monthlyLayout.maxRadius - monthlyLayout.minRadius) / 2 + tubeMargin,
                 halfHeight: graphHalfHeight + tubeMargin,
-                axisHalfHeight: yearLabelsGroup?.visible ? Math.max(graphHalfHeight + 4.25, lastTick - graphHalfHeight + 1.5) : null,
+                axisHalfHeight: getYearAxisHalfHeight(),
             } : null;
             return { radius, horizontalHalfWidth: hasGraph ? radius : spiralRadius + 2.5,
                 height: layouts.every(layout => layout === 1) ? spiralHeight : spiralHalfHeight * 2,
-                scale: CONFIG.sceneScale, spiralRadius, spiralHalfHeight, graph,
+                scale: CONFIG.sceneScale, spiralRadius, spiralHalfHeight, graph, sideFit: getSideFitHalfHeight(),
                 topFitRadius: fitTopView ? getTopFitRadius() : null };
         }
 
@@ -1620,14 +1664,20 @@
             pendingYearSpacing = null;
         }
 
-        function getMatchedYearSpacing() {
-            return clampYearSpacing(MATCHED_SPIRAL_HEIGHT / (endYear - startYear + 1));
+        function getYearSpacing(mode = yearSpacingMode) {
+            if (mode === 'manual') return manualYearSpacing;
+            const width = getLineWidth();
+            if (mode === 'tight' || currentDatasetKey === 'temperature') return width;
+            return matchedYearSpacing(endYear - startYear + 1, width, getMatchedHeight(),
+                Number(document.getElementById('spacingSlider').max));
         }
 
-        function setMatchHeights(enabled) {
-            matchHeights = enabled;
-            document.getElementById('matchHeightsToggle').checked = enabled;
-            document.getElementById('spacingSlider').disabled = enabled;
+        function setYearSpacingMode(mode) {
+            yearSpacingMode = mode;
+            document.querySelectorAll('input[name="yearSpacingMode"]').forEach(input => {
+                input.checked = input.value === mode;
+            });
+            document.getElementById('spacingSlider').disabled = mode !== 'manual';
         }
 
         function setYearSpacing(spacing) {
@@ -1636,8 +1686,7 @@
             document.getElementById('spacingValue').textContent = spacing.toFixed(2);
         }
 
-        function previewYearSpacing(value, recenter = true) {
-            const spacing = clampYearSpacing(value);
+        function previewYearSpacing(spacing, recenter = true) {
             if (spacing === CONFIG.heightPerYear) return;
             setYearSpacing(spacing);
             if (!spiralMesh) return;
@@ -1649,9 +1698,9 @@
                 activeCamera.position.y += shift;
             }
             offsetSpiralYears();
-            yearLabelsGroup?.children.forEach(label => { label.position.y = label.yearOffset * spacing; });
+            updateYearLabels();
             updateTemperatureVerticals(spiralHeight);
-            updateOrthographicFrustum();
+            updateOrthographicFrustum(undefined, recenter);
             updateSpiralVisuals();
             updateTimelineState(animationIndex);
         }
@@ -1660,9 +1709,9 @@
             commitSpacingOnFrame = false;
             if (resetFramingHeight !== null) {
                 resetFramingHeight = null;
-                updateOrthographicFrustum();
+                updateOrthographicFrustum(undefined, true);
             }
-            if (!matchHeights) previewYearSpacing(document.getElementById('spacingSlider').valueAsNumber);
+            if (yearSpacingMode === 'manual') previewYearSpacing(document.getElementById('spacingSlider').valueAsNumber);
             if (!spiralMesh || spiralMesh.geometry.layoutMorph.builtSpacing === CONFIG.heightPerYear) return;
             const previousIndex = animationIndex;
             if (updateDataVisualization(undefined, { recenter: false })) setPlaybackPosition(previousIndex, false);
@@ -1675,6 +1724,8 @@
                 datasetLoader.cancel();
             };
             if (!compactEmbed) localControls = setupLocalTemperature({
+                useBerkeley: embed?.local?.country ? embed.local.countrySource === BERKELEY_COUNTRY_ID
+                    : new URLSearchParams(location.search).get('countrySource') !== 'cru',
                 isActive: () => currentDatasetKey === 'local' && !videoController.isBusy,
                 onLoadStart: cancelEmbedStartup,
                 onClear: () => {
@@ -1717,7 +1768,7 @@
             const speedSlider = document.getElementById('speedSlider');
             const timelineSlider = document.getElementById('timelineSlider');
             const spacingSlider = document.getElementById('spacingSlider');
-            spacingSlider.disabled = matchHeights;
+            setYearSpacingMode(yearSpacingMode);
             const datasetBtn = document.getElementById('datasetBtn');
             const datasetMenu = document.getElementById('datasetMenu');
             
@@ -1854,6 +1905,7 @@
                 if(tempLabelGroup) tempLabelGroup.visible = visible;
                 if(tempVerticalGroup) tempVerticalGroup.visible = visible;
                 if(endCapMesh) endCapMesh.visible = visible;
+                updateOrthographicFrustum(undefined, true);
                 invalidateScene();
             });
             
@@ -1996,26 +2048,28 @@
             });
             
             spacingSlider.addEventListener('input', (e) => {
-                if (matchHeights || videoController.isBusy) return;
+                if (yearSpacingMode !== 'manual' || videoController.isBusy) return;
                 const spacing = e.target.valueAsNumber;
                 if (resetFramingHeight !== null) cameraController.cancelAnimation();
                 pendingYearSpacing = null;
                 previewYearSpacing(spacing);
                 commitYearSpacing();
             });
-            document.getElementById('matchHeightsToggle').addEventListener('change', event => {
-                if (videoController.isBusy) {
-                    event.target.checked = matchHeights;
-                    return;
-                }
-                cameraController.cancelAnimation();
-                applyPendingYearSpacing();
-                if (!matchHeights) manualYearSpacing = CONFIG.heightPerYear;
-                setMatchHeights(event.target.checked);
-                previewYearSpacing(matchHeights && spiralMesh ? getMatchedYearSpacing() : manualYearSpacing);
-                commitYearSpacing();
-                updateOrthographicFrustum();
-                invalidateScene();
+            document.querySelectorAll('input[name="yearSpacingMode"]').forEach(input => {
+                input.addEventListener('change', () => {
+                    if (videoController.isBusy) {
+                        setYearSpacingMode(yearSpacingMode);
+                        return;
+                    }
+                    cameraController.cancelAnimation();
+                    applyPendingYearSpacing();
+                    if (yearSpacingMode === 'manual' && resetFramingHeight === null) manualYearSpacing = CONFIG.heightPerYear;
+                    setYearSpacingMode(input.value);
+                    if (spiralMesh || yearSpacingMode === 'manual') previewYearSpacing(getYearSpacing());
+                    commitYearSpacing();
+                    updateOrthographicFrustum(undefined, true);
+                    invalidateScene();
+                });
             });
 
             function updateLineSettings(rebuild = true) {
@@ -2033,8 +2087,10 @@
                 const label = `${Math.round(scale * 100)}%`;
                 document.getElementById('thicknessValue').textContent = label;
                 slider.setAttribute('aria-valuetext', label);
-                if (!rebuild && spiralLine) {
+                const spacingChanged = yearSpacingMode !== 'manual' && getYearSpacing() !== CONFIG.heightPerYear;
+                if (!rebuild && spiralLine && !spacingChanged) {
                     spiralLine.material.linewidth = getLineWidth();
+                    if (yearSpacingMode === 'matched') updateOrthographicFrustum(undefined, true);
                     invalidateScene();
                 } else {
                     updateDataVisualization();
@@ -2318,7 +2374,8 @@
             startYear = processedData[0].year;
             const lastEntry = processedData[processedData.length - 1];
             endYear = lastEntry.year;
-            if (matchHeights) setYearSpacing(getMatchedYearSpacing());
+            if (currentDatasetKey === 'temperature') temperatureReferenceYears = endYear - startYear + 1;
+            if (yearSpacingMode !== 'manual') setYearSpacing(getYearSpacing());
             provisionalTip = lastEntry.provisional ?? null;
 
             document.getElementById('timelineStart').innerText = startYear;
@@ -2556,13 +2613,7 @@
                 yearIndicatorMesh.position.x = layoutFrame.x;
                 yearIndicatorMesh.position.z = monthlyLayout.yearZ * bend + layoutFrame.z;
             }
-            if (updateCamera) {
-                const previousTop = orthographicCamera.top;
-                updateOrthographicFrustum();
-                if (layoutTransition && activeCamera.isPerspectiveCamera) {
-                    activeCamera.position.sub(controls.target).multiplyScalar(orthographicCamera.top / previousTop).add(controls.target);
-                }
-            }
+            if (updateCamera) updateOrthographicFrustum(undefined, true);
             updateSpiralVisuals();
             updateTimelineState(animationIndex);
         }
@@ -2640,8 +2691,8 @@
             const lastYear = data[data.length - 1].year;
             const nextDecade = Math.floor(lastYear / 10) * 10 + 10;
             for (let year = Math.ceil(startYearData / 10) * 10; year <= nextDecade; year += 10) {
-                const y = (year - startYearData) * CONFIG.heightPerYear;
-                const sprite = addYearLabel(year, y, yearLabelRadius);
+                const sprite = addYearLabel(year, yearLabelRadius);
+                sprite.labelYear = year;
                 sprite.yearOffset = year - startYearData;
                 sprite.material.opacity = opacityFade;
                 yearLabels.add(sprite);
@@ -2705,6 +2756,7 @@
 
             scene.add(yearLabels);
             yearLabelsGroup = yearLabels;
+            updateYearLabels();
             yearLabels.children.forEach(label => {
                 label.layoutSource = label.position.clone();
             });
@@ -2743,7 +2795,22 @@
             updatePlaybackButtonAvailability();
         }
 
-        function addYearLabel(year, y, radius) {
+        function updateYearLabels() {
+            const labels = yearLabelsGroup?.children;
+            if (!labels?.length) return;
+            const { heightPerYear } = CONFIG;
+            const step = yearLabelInterval(heightPerYear);
+            const firstTick = labels[0].labelYear;
+            const lastTick = labels.at(-1).labelYear;
+            const hasAlignedTick = Number.isFinite(step) && Math.ceil(firstTick / step) * step <= lastTick;
+            for (const label of labels) {
+                label.position.y = label.yearOffset * heightPerYear;
+                label.visible = hasAlignedTick ? label.labelYear % step === 0 : label === labels[0];
+                if (label.visible) yearLabelsGroup.lastVisibleTick = label.position.y;
+            }
+        }
+
+        function addYearLabel(year, radius) {
             const canvas = document.createElement('canvas');
             const ctx = canvas.getContext('2d');
             canvas.width = 512;
@@ -2763,7 +2830,7 @@
             const sprite = new THREE.Sprite(spriteMat);
             sprite.scale.set(6, 3, 1);
             
-            sprite.position.set(radius, y, 0);
+            sprite.position.x = radius;
             return sprite;
         }
 
@@ -2773,11 +2840,19 @@
                 : [window.innerWidth, window.innerHeight];
         }
 
+        function updateViewerFrameSize(width, height) {
+            viewerAspect = width / height;
+            if (compactEmbed) return;
+            const toolbarTop = document.getElementById('bottomWrapper').getBoundingClientRect().top;
+            // Reserve room on either side of the centered stack, even when the timeline is hidden.
+            viewerStackScale = height / Math.max(height * 0.6, 2 * toolbarTop - height - 8);
+        }
+
         function onWindowResize() {
             videoController.stopPreview();
             videoController.cancel('Export cancelled: the window size changed.');
             const [width, height] = getViewerSize();
-            viewerAspect = width / height;
+            updateViewerFrameSize(width, height);
 
             renderer.setPixelRatio(window.devicePixelRatio);
             renderer.setSize(width, height);
@@ -2789,27 +2864,35 @@
             invalidateScene();
         }
 
-        function updateOrthographicFrustum(fitTop = fitTopView && activeCamera === orthographicCamera) {
-            const halfHeight = getOrthographicHalfHeight(viewerAspect, controls.getPolarAngle(), fitTop);
+        function updateOrthographicFrustum(fitTop = fitTopView && activeCamera === orthographicCamera,
+            refitPerspective = false) {
+            const previousTop = orthographicCamera.top;
+            const halfHeight = getOrthographicHalfHeight(viewerAspect, controls.getPolarAngle(), fitTop, viewerStackScale);
             setOrthographicFrame(orthographicCamera, viewerAspect, halfHeight);
+            if (refitPerspective && activeCamera.isPerspectiveCamera && halfHeight !== previousTop) {
+                activeCamera.position.sub(controls.target).multiplyScalar(halfHeight / previousTop).add(controls.target);
+            }
         }
 
         function getTopFitRadius() {
             return CONFIG.outerRadius + CONFIG.monthLabelOffset + 2;
         }
 
-        function getOrthographicHalfHeight(aspect, polar, fitTop) {
+        function getOrthographicHalfHeight(aspect, polar, fitTop, stackScale = 1) {
             const bend = getLayoutBend();
             const monthRadius = CONFIG.outerRadius + CONFIG.monthLabelOffset;
-            // Use the longest supported timeline so changing datasets does not change the zoom.
             const radius = THREE.MathUtils.lerp(monthRadius + CONFIG.framingPadding, layoutFrame.radius, bend);
             const framingHeight = THREE.MathUtils.lerp(getFramingHeight(), spiralHeight, bend);
             const verticalFrustum = Math.max(CONFIG.frustumSize, Math.hypot(2 * radius, framingHeight + 8))
                 / CONFIG.sceneScale;
-            // The wrapped spiral's width is independent of the timeline height. Leave room for the year glyphs.
+            // A taller timeline needs more vertical room, not more horizontal room.
             const spiralWidth = 2 * (getYearLabelRadius() + 2.5);
-            const horizontalFrustum = THREE.MathUtils.lerp(spiralWidth, verticalFrustum, bend);
-            const halfHeight = Math.max(verticalFrustum, horizontalFrustum / aspect) / 2;
+            const graphWidth = Math.min(verticalFrustum, 2 * layoutFrame.radius);
+            const horizontalFrustum = THREE.MathUtils.lerp(spiralWidth, graphWidth, bend);
+            const referenceHeight = getMatchedHeight(2 * DEFAULT_TUBE_RADIUS);
+            const stackWeight = THREE.MathUtils.smoothstep(spiralHeight, referenceHeight, 2 * referenceHeight);
+            const sideFit = getSideFitHalfHeight() * THREE.MathUtils.lerp(1, stackScale, stackWeight);
+            const halfHeight = Math.max(verticalFrustum / 2, horizontalFrustum / (2 * aspect), sideFit);
             return fitTop ? fitTopHalfHeight(halfHeight, getTopFitRadius(), aspect, polar, bend) : halfHeight;
         }
         
@@ -2907,7 +2990,7 @@
             let cameraMoved = false;
             if (videoController.isBusy) {
                 videoController.update();
-                sceneDirty = true;
+                if (videoController.isPreviewing) sceneDirty = true;
             } else {
                 applyPendingYearSpacing();
                 if (commitSpacingOnFrame && !cameraController.isAnimating) commitYearSpacing();
@@ -2936,7 +3019,7 @@
             }
             frameRequest = null;
             if (sceneDirty || cameraMoved || layoutTransition || commitSpacingOnFrame
-                || videoController.isBusy || (isAnimating && spiralMesh)) requestSceneFrame();
+                || videoController.isPreviewing || (isAnimating && spiralMesh)) requestSceneFrame();
         }
 
         function drawScene() {

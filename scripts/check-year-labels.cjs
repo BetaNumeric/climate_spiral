@@ -65,7 +65,7 @@ window.yearLabelTest = {
       });
       await page.goto('http://127.0.0.1:8000/index.html');
       await page.waitForFunction(() => window.yearLabelTest?.ready());
-      await page.locator('#matchHeightsToggle').evaluate(input => input.click());
+      await page.locator('input[name="yearSpacingMode"][value="manual"]').evaluate(input => input.click());
       for (const [years, expected] of [
         [[1829, 1838, 1855, 2025], Array.from({ length: 21 }, (_, i) => 1830 + i * 10)],
         [[1900, 1920], [1900, 1910, 1920, 1930]],

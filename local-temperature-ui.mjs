@@ -2,10 +2,10 @@ import { createLocalTemperatureCache, fetchLocalTemperature, getDeviceLocation, 
     parseLocalTemperatureData, readLocalSnapshot, searchLocalPlaces } from './local-temperature-data.mjs';
 import { fetchStationCatalog, fetchStationData, nearbyStations, readStationCatalog, readStationSnapshot,
     stationCoverage } from './station-temperature-data.mjs';
-import { combineCountryPlaces, fetchCountryCatalog, fetchCountryData, findExactCountry,
+import { BERKELEY_COUNTRY_SOURCE, combineCountryPlaces, fetchCountryCatalog, fetchCountryData, findBerkeleyOption, findExactCountry,
     readCountryCatalog, readCountrySnapshot, searchCountries } from './country-temperature-data.mjs';
 
-export function setupLocalTemperature({ isActive, onData, onClear, onLoadStart = () => {} }) {
+export function setupLocalTemperature({ isActive, onData, onClear, onLoadStart = () => {}, useBerkeley = true }) {
     const cache = createLocalTemperatureCache();
     const form = document.getElementById('localSearchForm');
     const input = document.getElementById('localSearch');
@@ -22,18 +22,27 @@ export function setupLocalTemperature({ isActive, onData, onClear, onLoadStart =
     const radius = document.getElementById('localStationRadius');
     const stationDetails = document.getElementById('localStationDetails');
     const countryDetails = document.getElementById('localCountryDetails');
+    const countrySource = document.getElementById('localCountrySource');
+    const countrySourceRow = countrySource.closest('.local-source');
+    const countrySourceNote = document.getElementById('localCountrySourceNote');
     let generation = 0, controller = null, searchController = null, location = null;
     let locateController = null;
     let countryCode = null;
+    let displayedCountrySource = 'cru';
     let mode = source.value;
     let sourceRestored = false;
     const choiceKey = place => `station-choice:${place.latitude.toFixed(4)}:${place.longitude.toFixed(4)}`;
+    const countryKey = (code, source) => (source === BERKELEY_COUNTRY_SOURCE ? 'country:berkeley:v1:' : 'country:v1:') + code;
     const isCurrent = token => token === generation && isActive();
 
     function updateSourceControls() {
         sourceRow.hidden = mode === 'country';
         stationFields.hidden = mode !== 'station';
         countryDetails.hidden = mode !== 'country' || !countryDetails.textContent;
+        countrySourceRow.hidden = mode !== 'country' || !countrySourceNote.textContent;
+        countrySourceNote.hidden = countrySourceRow.hidden || displayedCountrySource !== 'berkeley';
+        if (countrySourceNote.hidden) countrySource.removeAttribute('aria-describedby');
+        else countrySource.setAttribute('aria-describedby', countrySourceNote.id);
     }
     function setMode(value, persist = true) {
         mode = value;
@@ -65,6 +74,7 @@ export function setupLocalTemperature({ isActive, onData, onClear, onLoadStart =
         generation++;
         controller?.abort();
         controller = null;
+        countrySource.value = displayedCountrySource;
         searchController?.abort();
         searchController = null;
         endLocationRequest();
@@ -73,18 +83,19 @@ export function setupLocalTemperature({ isActive, onData, onClear, onLoadStart =
             !locating && (mode === 'country' ? Boolean(countryCode) : Boolean(location)));
     }
 
-    async function countryCatalog(force, token, signal) {
-        let saved = await cache.get('country-catalog');
+    async function countryCatalog(force, token, signal, source) {
+        const key = source === BERKELEY_COUNTRY_SOURCE ? 'country-catalog:berkeley-earth' : 'country-catalog';
+        let saved = await cache.get(key);
         if (!isCurrent(token)) return null;
         try {
-            if (saved) { readCountryCatalog(saved.data); if (!Number.isFinite(saved.checkedAt)) saved = null; }
+            if (saved) { readCountryCatalog(saved.data, source); if (!Number.isFinite(saved.checkedAt)) saved = null; }
         } catch { saved = null; }
         let catalog = saved?.data, offline = false;
         if (force || !catalog || Date.now() - saved.checkedAt >= 86400000) {
             try {
-                catalog = await fetchCountryCatalog({ signal });
+                catalog = await fetchCountryCatalog({ source, signal });
                 if (!isCurrent(token)) return null;
-                await cache.set('country-catalog', { data: catalog, checkedAt: Date.now() });
+                await cache.set(key, { data: catalog, checkedAt: Date.now() });
             } catch (error) {
                 if (signal.aborted || !catalog) throw error;
                 offline = true;
@@ -93,7 +104,63 @@ export function setupLocalTemperature({ isActive, onData, onClear, onLoadStart =
         return { catalog, offline };
     }
 
-    async function loadCountry(code, force = false) {
+    function displayCountry(snapshot, imported = false) {
+        const berkeley = snapshot.source === BERKELEY_COUNTRY_SOURCE;
+        const label = berkeley ? BERKELEY_COUNTRY_SOURCE : `CRU-CY ${snapshot.release} / University of East Anglia`;
+        onData(snapshot, (imported ? 'Imported ' : '') + label);
+        displayedCountrySource = berkeley ? 'berkeley' : 'cru';
+        countrySource.value = displayedCountrySource;
+        selected.textContent = snapshot.location.name;
+        countryDetails.textContent = `${snapshot.records[0].month} to ${snapshot.through}`;
+        updateSourceControls();
+    }
+
+    async function loadCountryRecord(country, { source = 'CRU-CY', force, token, signal }) {
+        const key = countryKey(country.code, source);
+        let saved = await cache.get(key);
+        if (!isCurrent(token)) return false;
+        try {
+            if (saved) {
+                const snapshot = readCountrySnapshot(saved.data);
+                if (snapshot.country.code === country.code && snapshot.country.region === country.region && snapshot.source === source
+                    && (source !== BERKELEY_COUNTRY_SOURCE || snapshot.scope === country.scope)) {
+                    displayCountry(snapshot);
+                } else saved = null;
+            }
+        } catch { saved = null; }
+        if (!saved || saved.hash !== country.hash || force) {
+            message('Loading country average...');
+            try {
+                const snapshot = await fetchCountryData(country, { source, signal });
+                if (!isCurrent(token)) return false;
+                await cache.set(key, { data: snapshot, hash: country.hash });
+                if (!isCurrent(token)) return false;
+                displayCountry(snapshot);
+            } catch (error) {
+                if (source !== BERKELEY_COUNTRY_SOURCE || !saved || signal.aborted) throw error;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function showCountryChoice(country, option) {
+        if (option?.optional) {
+            const date = new Intl.DateTimeFormat('en', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+            const month = value => date.format(new Date(value + '-01T00:00:00Z'));
+            countrySource.replaceChildren(new Option(`CRU-CY \u00b7 ${month(country.last)}`, 'cru'),
+                new Option(`Berkeley Earth \u00b7 ${month(option.record.last)}`, 'berkeley'));
+            countrySource.value = displayedCountrySource;
+            const fewer = country.months - option.record.months;
+            const scope = option.record.scope;
+            countrySourceNote.textContent = scope ? scope[0].toUpperCase() + scope.slice(1) + '.'
+                : `${fewer} fewer ${fewer === 1 ? 'month' : 'months'} than CRU.`;
+            if (scope && displayedCountrySource === 'berkeley') selected.textContent = country.name;
+        } else countrySourceNote.textContent = '';
+        updateSourceControls();
+    }
+
+    async function loadCountry(code, force = false, choice) {
         onLoadStart();
         cancel();
         const changed = mode !== 'country' || countryCode !== code;
@@ -101,6 +168,7 @@ export function setupLocalTemperature({ isActive, onData, onClear, onLoadStart =
         if (changed) {
             selected.textContent = '';
             countryDetails.textContent = '';
+            countrySourceNote.textContent = '';
             onClear();
         }
         countryCode = code;
@@ -114,32 +182,35 @@ export function setupLocalTemperature({ isActive, onData, onClear, onLoadStart =
             if (!result || !isCurrent(token)) return;
             const country = result.catalog.countries.find(country => country.code === code);
             if (!country) throw new Error('No country average is available for this region. Choose another country.');
-            const key = 'country:v1:' + code;
-            let saved = await cache.get(key);
-            if (!isCurrent(token)) return;
-            try {
-                if (saved && readCountrySnapshot(saved.data).country.code !== code) saved = null;
-            } catch { saved = null; }
-            const display = snapshot => {
-                onData(snapshot, `CRU-CY ${snapshot.release} / University of East Anglia`);
-                selected.textContent = snapshot.location.name;
-                countryDetails.textContent = `1901 to ${snapshot.through}; CRU-CY ${snapshot.release}. Area-weighted land average; anomaly baseline 1951-1980. Annual releases.`;
-                updateSourceControls();
-            };
-            if (saved) display(readCountrySnapshot(saved.data));
-            if (!saved || saved.hash !== country.hash || force) {
-                message('Loading country average...');
-                const snapshot = await fetchCountryData(country, { signal });
+            let offline = result.offline, usedBerkeley = false, berkeleyUnavailable = false, option;
+            const preferenceKey = 'country-source-choice:' + code;
+            if (useBerkeley) {
+                const berkeley = await countryCatalog(force, token, signal, BERKELEY_COUNTRY_SOURCE).catch(() => null);
                 if (!isCurrent(token)) return;
-                await cache.set(key, { data: snapshot, hash: country.hash });
+                option = findBerkeleyOption(country, berkeley?.catalog);
+                const preferred = option?.optional ? choice ?? await cache.get(preferenceKey) : undefined;
                 if (!isCurrent(token)) return;
-                display(snapshot);
+                if (option && (!option.optional || preferred === 'berkeley')) {
+                    try {
+                        const savedOnly = await loadCountryRecord(option.record, { source: BERKELEY_COUNTRY_SOURCE, force, token, signal });
+                        usedBerkeley = true;
+                        offline = berkeley.offline || savedOnly;
+                    } catch (error) {
+                        if (signal.aborted) throw error;
+                        berkeleyUnavailable = true;
+                    }
+                }
             }
+            if (!isCurrent(token)) return;
+            if (!usedBerkeley) await loadCountryRecord(country, { force, token, signal });
+            if (!isCurrent(token)) return;
+            showCountryChoice(country, option);
+            if (option?.optional && choice !== undefined && !berkeleyUnavailable) await cache.set(preferenceKey, displayedCountrySource);
             await cache.set('last-country', code);
             if (!isCurrent(token)) return;
             controller = null;
-            message(result.offline ? 'Using saved country data; catalog update unavailable.'
-                : cache.persistent ? 'Saved on this device.' : 'Storage unavailable; saved for this session.', result.offline);
+            message(berkeleyUnavailable ? 'Berkeley Earth unavailable; showing CRU.' : offline ? 'Using saved country data; update unavailable.'
+                : cache.persistent ? 'Saved on this device.' : 'Storage unavailable; saved for this session.', offline);
         } catch (error) {
             if (!isCurrent(token)) return;
             controller = null;
@@ -299,6 +370,11 @@ export function setupLocalTemperature({ isActive, onData, onClear, onLoadStart =
         onClear();
         void activateSource();
     });
+    countrySource.addEventListener('change', () => {
+        if (mode === 'country' && countryCode && isActive() && !countrySourceRow.hidden) {
+            void loadCountry(countryCode, false, countrySource.value);
+        }
+    });
     radius.addEventListener('change', () => { if (location && isActive()) void load(location, false, false); });
     stationSelect.addEventListener('change', () => {
         if (!location || !isActive()) return;
@@ -433,17 +509,15 @@ export function setupLocalTemperature({ isActive, onData, onClear, onLoadStart =
         async importSnapshot(text) {
             try {
                 const data = JSON.parse(text);
-                if (data.source === 'CRU-CY') {
+                if (data.source === 'CRU-CY' || data.source === BERKELEY_COUNTRY_SOURCE) {
                     const snapshot = readCountrySnapshot(text);
                     cancel();
+                    countrySourceNote.textContent = '';
                     setMode('country');
                     countryCode = snapshot.country.code;
-                    onData(snapshot, 'Imported CRU-CY country average');
-                    selected.textContent = snapshot.location.name;
-                    countryDetails.textContent = `CRU-CY ${snapshot.release}; through ${snapshot.through}. Area-weighted land average; anomaly baseline 1951-1980.`;
-                    updateSourceControls();
+                    displayCountry(snapshot, true);
                     const token = generation;
-                    await cache.set('country:v1:' + countryCode, { data: snapshot, hash: null });
+                    await cache.set(countryKey(countryCode, snapshot.source), { data: snapshot, hash: null });
                     await cache.set('last-country', countryCode);
                     if (!isCurrent(token)) return;
                     message('Imported country record.');

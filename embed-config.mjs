@@ -1,6 +1,6 @@
 import { getDatasetByKey } from './datasets.mjs';
 import { CAMERA_VIEWS } from './camera-controller.mjs';
-import { fetchCountryCatalog, fetchCountryData } from './country-temperature-data.mjs';
+import { BERKELEY_COUNTRY_ID, BERKELEY_COUNTRY_SOURCE, fetchCountryCatalog, fetchCountryData } from './country-temperature-data.mjs';
 import { fetchStationCatalog, fetchStationData } from './station-temperature-data.mjs';
 
 const COLOR_MODES = new Set(['value', 'year', 'seasonal', 'annual', 'single']);
@@ -19,7 +19,8 @@ function normalize(config) {
     let local;
     if (config.dataset === 'local') {
         const display = config.display === 'temperature' ? 'temperature' : 'anomaly';
-        if (!config.station && /^[A-Z]{2}$/.test(config.country ?? '')) local = { country: config.country, display };
+        if (!config.station && /^[A-Z]{2}$/.test(config.country ?? '')) local = { country: config.country, display,
+            ...(config.countrySource === BERKELEY_COUNTRY_ID && { countrySource: BERKELEY_COUNTRY_ID }) };
         if (!config.country && /^[A-Z]{2}[A-Z0-9]{9}$/.test(config.station ?? '')) local = { station: config.station, display };
     }
     const dataset = local ? getDatasetByKey('local') : getEmbeddableDataset(config.dataset) ?? getDatasetByKey('temperature');
@@ -48,6 +49,7 @@ export function readEmbedConfig(search) {
         mode,
         dataset: params.get('dataset'),
         country: params.get('country'),
+        countrySource: params.get('countrySource'),
         station: params.get('station'),
         display: params.get('display'),
         layout: params.get('layout'),
@@ -63,10 +65,11 @@ export function readEmbedConfig(search) {
 
 export async function fetchEmbedLocation(local, signal) {
     if (local.country) {
-        const catalog = await fetchCountryCatalog({ signal });
+        const source = local.countrySource === BERKELEY_COUNTRY_ID ? BERKELEY_COUNTRY_SOURCE : undefined;
+        const catalog = await fetchCountryCatalog({ source, signal });
         const country = catalog.countries.find(record => record.code === local.country);
         if (!country) throw new Error('This country average is not available.');
-        return fetchCountryData(country, { signal });
+        return fetchCountryData(country, { source, signal });
     }
     const catalog = await fetchStationCatalog({ signal });
     const station = catalog.stations.find(record => record.id === local.station);
@@ -75,7 +78,8 @@ export async function fetchEmbedLocation(local, signal) {
 }
 
 export function getEmbedLocationName(snapshot) {
-    return (snapshot.country?.name ?? snapshot.station?.name)?.replaceAll('_', ' ');
+    const country = snapshot.country && (snapshot.scope ? snapshot.location.name : snapshot.country.name);
+    return (country ?? snapshot.station?.name)?.replaceAll('_', ' ');
 }
 
 const escapeAttribute = value => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;')

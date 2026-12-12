@@ -36,7 +36,7 @@ export function getSvgPaths(samples, preserveMonthlyGaps = true) {
 }
 
 export function createSpiralSvg({ samples, preserveMonthlyGaps = true, lineWidth, monthRadius, months,
-    references = [], annotations = true, title, subtitle = '', description = '', sourceLabel, sourceHref,
+    references = [], annotations = true, title, subtitle = '', description = '', sourceLabel, sourceHref, licenseHref,
     legend, legendPercent = null, endYear, endValue, endDate, endIsProvisional = false }, document = globalThis.document) {
     const paths = getSvgPaths(samples, preserveMonthlyGaps);
     if (!Number.isFinite(lineWidth) || lineWidth <= 0 || !Number.isFinite(monthRadius) || monthRadius <= 0
@@ -61,8 +61,10 @@ export function createSpiralSvg({ samples, preserveMonthlyGaps = true, lineWidth
     svg.setAttribute('aria-labelledby', 'svg-title svg-description');
     svg.setAttribute('font-family', 'Arial, sans-serif');
     add(svg, 'title', { id: 'svg-title' }, title);
-    add(svg, 'desc', { id: 'svg-description' }, `${description} Full-history top-down spiral; no 3D lighting or playback highlight. ${sourceLabel}: ${sourceHref}`);
+    add(svg, 'desc', { id: 'svg-description' }, `${description} Full-history top-down spiral; no 3D lighting or playback highlight. ${sourceLabel}: ${sourceHref}`
+        + (licenseHref ? `. Data licence: ${licenseHref}` : ''));
     add(svg, 'metadata', {}, JSON.stringify({ source: sourceLabel, sourceUrl: sourceHref,
+        ...(licenseHref && { licenseUrl: licenseHref }),
         projection: 'top-down spiral', through: endDate, colorCaption: legend.caption ?? '',
         samples: samples.length, preserveMonthlyGaps, ...(endIsProvisional && { endIsProvisional }) }));
     const defs = add(svg, 'defs');

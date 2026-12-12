@@ -1,8 +1,9 @@
 import { VIDEO_EXPORT_FPS, MAX_VIDEO_PATH_STEPS, DEFAULT_VIDEO_CAMERA_PATH, DEFAULT_VIDEO_MOVE_SECONDS,
     DEFAULT_VIDEO_PAUSE_SECONDS, getVideoDimensions, getVideoFramePlan, getVideoFrameTiming,
-    getVideoLayout, getVideoOrbitFrame, getVideoGraphHalfHeight, getVideoRecorderOptions } from './video-export.mjs';
+    getVideoLayout, getVideoOrbitFrame, getVideoGraphHalfHeight } from './video-export.mjs';
 import { fitTopHalfHeight } from './spiral-layout.mjs';
 import { setOrthographicFrame } from './camera-controller.mjs';
+import { BERKELEY_COUNTRY_CREDIT, BERKELEY_COUNTRY_SOURCE } from './country-temperature-data.mjs';
 
 const VIDEO_VIEW_PRESETS = {
     'spiral-top': { label: 'Spiral · Top', layout: 0, polar: 0, azimuth: 0 },
@@ -15,20 +16,13 @@ const VIDEO_VIEW_PRESETS = {
 
 export function createVideoController({ THREE, renderer, cameraController, fontFamily, getSceneState,
     getActiveColorDisplay, getFraming, getCurrentFitHalfHeight, finishLayoutTransition, cancelLocalLoad, setPlaybackPosition,
-    toggleAnimation, setLayoutMix, advanceToObservation }) {
+    toggleAnimation, setLayoutMix, advanceToObservation, requestFrame }) {
     let videoExport = null;
     let videoPreview = null;
     let videoDownloadUrl = null;
 
-    function getVideoMimeType() {
-        if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return null;
-        return [
-            'video/mp4;codecs=avc1',
-            'video/mp4',
-            'video/webm;codecs=vp9',
-            'video/webm;codecs=vp8',
-            'video/webm'
-        ].find(type => MediaRecorder.isTypeSupported(type)) || null;
+    function supportsVideoEncoding() {
+        return typeof VideoEncoder === 'function' && typeof VideoFrame === 'function';
     }
 
     function getConfiguredVideoPath() {
@@ -128,12 +122,13 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
     function updateVideoDurationEstimate() {
         const output = document.getElementById('videoDurationEstimate');
         const hasData = getSceneState().timelineStops.length >= 2;
-        document.getElementById('videoExportBtn').disabled = !videoExport && (!hasData || !getVideoMimeType());
+        document.getElementById('videoExportBtn').disabled = !videoExport && (!hasData || !supportsVideoEncoding());
         document.getElementById('videoPreviewBtn').disabled = Boolean(videoExport) || !hasData;
         try {
             const { totalFrames } = getCurrentVideoFramePlan();
-            const totalSeconds = Math.round(totalFrames / VIDEO_EXPORT_FPS);
-            output.textContent = Math.floor(totalSeconds / 60) + ':' + String(totalSeconds % 60).padStart(2, '0');
+            const hundredths = Math.round(totalFrames * 100 / VIDEO_EXPORT_FPS);
+            const seconds = ((hundredths % 6000) / 100).toFixed(2).padStart(5, '0');
+            output.textContent = Math.floor(hundredths / 6000) + ':' + seconds;
         } catch {
             output.textContent = '--:--';
         }
@@ -240,8 +235,18 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
     function setVideoExportStatus(message) {
         document.getElementById('videoExportStatus').textContent = message;
         document.getElementById('exportSectionStatus').textContent = videoExport
-            ? (videoExport.stopping ? 'Finishing...' : videoExport.paused ? 'Paused' : 'Recording')
+            ? (videoExport.stopping ? 'Finishing...' : videoExport.paused ? 'Paused' : videoExport.encoder ? 'Rendering' : 'Preparing...')
             : '';
+    }
+
+    function reportVideoProgress(session, force = false) {
+        const percent = Math.floor(session.frameIndex / session.totalFrames * 100);
+        if (!force && percent === session.lastPercent) return;
+        session.lastPercent = percent;
+        document.getElementById('videoExportProgress').value = percent;
+        setVideoExportStatus(session.stopping ? 'Finishing video...'
+            : session.paused ? `Paused at ${percent}%. Return to this page to continue.`
+            : session.encoder ? `Rendering ${percent}%` : 'Preparing video...');
     }
 
     function drawVideoLegend(session) {
@@ -333,7 +338,8 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
             context.font = `400 ${Math.min(16 * pixelScale, rect.height * 0.07)}px ${fontFamily}`;
             context.fillStyle = '#aaaaaa';
             context.textAlign = 'left';
-            const attribution = localSnapshot?.country ? `CRU-CY ${localSnapshot.release} / UEA (country average)`
+            const attribution = localSnapshot?.source === BERKELEY_COUNTRY_SOURCE ? BERKELEY_COUNTRY_CREDIT
+                : localSnapshot?.country ? `CRU-CY ${localSnapshot.release} / UEA (country average)`
                 : localSnapshot?.station ? 'NOAA GHCN-Monthly v4 (adjusted)' : 'ERA5-Land / Open-Meteo (CC BY 4.0)';
             const measurement = localTemperatureMode === 'temperature' ? 'Monthly mean temperature' : 'Baseline 1951-1980';
             context.fillText(attribution + ' | ' + measurement, rect.x, rect.y + rect.height * 0.94, rect.width);
@@ -341,7 +347,7 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
         context.restore();
     }
 
-    function startVideoExport() {
+    async function startVideoExport() {
         cancelLocalLoad();
         if (videoPreview) stopVideoPreview();
         if (videoExport) {
@@ -368,14 +374,16 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
             setVideoExportStatus(error.message);
             return;
         }
-        const mimeType = getVideoMimeType();
-        if (!mimeType || !spiralMesh || totalIndices <= 0 || document.hidden) {
-            setVideoExportStatus(mimeType ? 'No animation is available to export.' : 'Video export is unavailable in this browser.');
+        if (!supportsVideoEncoding()) {
+            setVideoExportStatus('This browser does not support frame-by-frame video encoding.');
+            return;
+        }
+        if (!spiralMesh || totalIndices <= 0 || document.hidden) {
+            setVideoExportStatus('No animation is available to export.');
             return;
         }
         finishLayoutTransition();
 
-        let stream;
         try {
             const canvas = document.createElement('canvas');
             const source = renderer.domElement;
@@ -384,16 +392,9 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
                 canvas.width, canvas.height, document.getElementById('videoLegendToggle').checked
             );
             const context = canvas.getContext('2d', { alpha: false });
-            if (!context) throw new Error('Could not create a recording canvas.');
-            // A zero-rate stream captures only explicitly requested frames.
-            stream = canvas.captureStream(0);
-            const videoTrack = stream.getVideoTracks()[0];
-            if (!videoTrack || typeof videoTrack.requestFrame !== 'function') {
-                throw new Error('This browser cannot capture video at a fixed frame rate.');
-            }
-            const recorder = new MediaRecorder(stream, getVideoRecorderOptions(mimeType, canvas.width, canvas.height));
+            if (!context) throw new Error('Could not create an export canvas.');
             const session = {
-                canvas, context, stream, videoTrack, recorder, chunks: [],
+                canvas, context, encoder: null,
                 abortController: new AbortController(),
                 layout,
                 cameraPath,
@@ -407,8 +408,8 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
                 objectFit: source.style.objectFit,
                 totalFrames: framePlan.totalFrames,
                 frameIndex: 0,
-                nextFrameAt: performance.now(),
                 captureDue: false,
+                encoding: false,
                 paused: false,
                 stopping: false,
                 lastPercent: -1,
@@ -456,42 +457,27 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
             session.disabledControls = Array.from(inputs, element => ({ element, disabled: element.disabled }));
             inputs.forEach(element => { element.disabled = true; });
             document.getElementById('videoExportBtn').textContent = 'Cancel export';
-            document.getElementById('videoExportProgress').value = 0;
             document.getElementById('videoExportProgress').hidden = false;
-            setVideoExportStatus('Recording 0%');
+            reportVideoProgress(session, true);
             status.scrollIntoView({ block: 'nearest' });
 
-            recorder.ondataavailable = event => {
-                if (videoExport === session && event.data.size) session.chunks.push(event.data);
-            };
-            recorder.onerror = () => {
-                if (videoExport === session) cancelVideoExport('Recording failed. Try a lower resolution or another browser.');
-            };
-            recorder.onstop = async () => {
+            try {
+                const { createFrameEncoder } = await import('./video-encoder.mjs');
                 if (videoExport !== session) return;
-                const blob = new Blob(session.chunks, { type: recorder.mimeType || mimeType });
-                if (!session.stopping || !blob.size) {
-                    finishVideoExport(session, 'Recording ended before the video was complete.');
-                    return;
+                session.encoder = await createFrameEncoder(canvas, session.abortController.signal);
+                if (videoExport === session) {
+                    reportVideoProgress(session, true);
+                    if (!session.paused) requestFrame();
                 }
-                session.chunks.length = 0;
-                setVideoExportStatus('Finalizing video index...');
-                try {
-                    const { finalizeVideo } = await import('./video-mux.mjs');
-                    const indexedBlob = await finalizeVideo(blob, session.abortController.signal, VIDEO_EXPORT_FPS);
-                    if (videoExport === session) finishVideoExport(session, 'Download started.', indexedBlob);
-                } catch (error) {
-                    if (videoExport !== session) return;
-                    console.error('Video finalization failed:', error);
-                    finishVideoExport(session, 'Could not finalize the video. Try a lower resolution or another browser.');
-                }
-            };
-            recorder.start();
+            } catch (error) {
+                if (videoExport !== session) return;
+                finishVideoExport(session, error.message || 'Could not prepare the video encoder.');
+            }
         } catch (error) {
             console.error('Video export failed:', error);
-            stream?.getTracks().forEach(track => track.stop());
-            if (videoExport) cancelVideoExport('Could not start recording. Try a lower resolution or another browser.');
-            else setVideoExportStatus('Could not start recording. Try a lower resolution or another browser.');
+            const message = 'Could not start the export. Try a lower resolution or another browser.';
+            if (videoExport) cancelVideoExport(message);
+            else setVideoExportStatus(message);
         }
     }
 
@@ -499,15 +485,15 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
         const { activeCamera, controls, spiralHeight } = getSceneState();
         const aspect = session.layout.scene.width / session.layout.scene.height;
         const { radius, horizontalHalfWidth, height: framingHeight, scale, topFitRadius,
-            spiralRadius, spiralHalfHeight, graph } = getFraming(session.views);
+            spiralRadius, spiralHalfHeight, graph, sideFit } = getFraming(session.views);
         const { visibleHalfHeight, distance, far } = getVideoOrbitFrame(
             radius, framingHeight / 2,
             aspect, activeCamera.isPerspectiveCamera ? activeCamera.fov : null,
-            scale, horizontalHalfWidth
+            scale, horizontalHalfWidth, sideFit
         );
         session.orbit = { distance, aspect, visibleHalfHeight, topFitRadius, graph,
             wrappedHalfHeight: getVideoOrbitFrame(spiralRadius, spiralHalfHeight, aspect, null, scale,
-                spiralRadius + 2.5).visibleHalfHeight };
+                spiralRadius + 2.5, sideFit).visibleHalfHeight };
         activeCamera.zoom = 1;
         activeCamera.far = Math.max(session.savedCamera.far, far);
         controls.target.set(0, spiralHeight / 2, 0);
@@ -547,24 +533,18 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
 
     function updateVideoExport() {
         const session = videoExport;
-        if (session.stopping || session.paused || session.captureDue) return;
-        const now = performance.now();
-        if (now < session.nextFrameAt) return;
+        if (!session.encoder || session.stopping || session.paused || session.encoding || session.captureDue) return;
         const { observationIndex, moveIndex, turn } = getVideoFrameTiming(session.frameIndex, session.framePlan);
         updateVideoCamera(session, moveIndex, turn);
         advanceToObservation(observationIndex);
         session.captureDue = true;
-        const percent = Math.min(100, Math.floor(session.frameIndex / session.totalFrames * 100));
-        if (percent !== session.lastPercent) {
-            session.lastPercent = percent;
-            document.getElementById('videoExportProgress').value = percent;
-            setVideoExportStatus('Recording ' + percent + '%');
-        }
     }
 
-    function captureVideoFrame() {
+    async function captureVideoFrame() {
         const session = videoExport;
         if (!session || session.stopping || session.paused || !session.captureDue) return;
+        session.captureDue = false;
+        session.encoding = true;
         try {
             // Copy immediately after rendering, before WebGL clears its drawing buffer.
             session.context.globalCompositeOperation = 'copy';
@@ -574,22 +554,24 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
             const scene = session.layout.scene;
             session.context.drawImage(renderer.domElement, scene.x, scene.y, scene.width, scene.height);
             drawVideoLegend(session);
-            session.videoTrack.requestFrame();
-            session.captureDue = false;
+            await session.encoder.addFrame(session.frameIndex);
+            if (videoExport !== session) return;
             session.frameIndex++;
-            session.nextFrameAt = performance.now() + 1000 / VIDEO_EXPORT_FPS;
             if (session.frameIndex >= session.totalFrames) {
                 session.stopping = true;
-                document.getElementById('videoExportProgress').value = 100;
-                setVideoExportStatus('Finishing video...');
-                // Give the encoder a turn to consume the final requested canvas frame.
-                setTimeout(() => {
-                    if (videoExport === session && session.recorder.state !== 'inactive') session.recorder.stop();
-                }, 100);
+                reportVideoProgress(session);
+                const blob = await session.encoder.finish(session.totalFrames);
+                if (videoExport === session) finishVideoExport(session, 'Download started.', blob);
+            } else {
+                reportVideoProgress(session);
             }
         } catch (error) {
-            console.error('Video recording failed:', error);
-            cancelVideoExport('Recording failed. Try another browser.');
+            if (videoExport !== session) return;
+            console.error('Video encoding failed:', error);
+            finishVideoExport(session, error.message || 'Video encoding failed. Try a lower resolution or another browser.');
+        } finally {
+            session.encoding = false;
+            if (videoExport === session && !session.paused && !session.stopping) requestFrame();
         }
     }
 
@@ -598,15 +580,8 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
         if (!session || session.stopping || session.paused === paused) return;
         session.paused = paused;
         session.captureDue = false;
-        if (paused) {
-            if (session.recorder.state === 'recording') session.recorder.pause();
-            const percent = Math.floor(session.frameIndex / session.totalFrames * 100);
-            setVideoExportStatus('Paused at ' + percent + '%. Return to this page to continue.');
-        } else {
-            if (session.recorder.state === 'paused') session.recorder.resume();
-            session.nextFrameAt = performance.now();
-            setVideoExportStatus('Recording ' + Math.floor(session.frameIndex / session.totalFrames * 100) + '%');
-        }
+        reportVideoProgress(session, true);
+        if (!paused && session.encoder && !session.encoding) requestFrame();
     }
 
     function cancelVideoExport(message = 'Export cancelled.') {
@@ -617,8 +592,6 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
         const { activeCamera, controls, layoutMix } = getSceneState();
         videoExport = null;
         session.abortController.abort();
-        if (session.recorder.state !== 'inactive') session.recorder.stop();
-        session.stream.getTracks().forEach(track => track.stop());
         session.disabledControls.forEach(({ element, disabled }) => { element.disabled = disabled; });
         if (layoutMix !== session.savedLayoutMix) {
             setLayoutMix(session.savedLayoutMix);
@@ -652,7 +625,6 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
             && document.getElementById('exportSettings').open) {
             status.scrollIntoView({ block: 'nearest' });
         }
-        session.chunks.length = 0;
         session.canvas.width = session.canvas.height = 0;
     }
 
@@ -697,8 +669,8 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
         });
         updateVideoPathControls();
         document.getElementById('videoTransition').addEventListener('input', updateVideoDurationEstimate);
-        if (!getVideoMimeType()) {
-            setVideoExportStatus('Video export is unavailable in this browser.');
+        if (!supportsVideoEncoding()) {
+            setVideoExportStatus('This browser does not support frame-by-frame video encoding.');
         }
         document.addEventListener('visibilitychange', () => {
             setVideoExportPaused(document.hidden);

@@ -123,7 +123,8 @@ async function cameraView(page, polar, azimuth = 0) {
       await page.goto('http://127.0.0.1:8000/index.html');
       await page.waitForFunction(() => window.gestureTest?.ready());
       await page.evaluate(() => gestureTest.prepare());
-      const match = page.locator('#matchHeightsToggle');
+      const manual = page.locator('input[name="yearSpacingMode"][value="manual"]');
+      const match = page.locator('input[name="yearSpacingMode"][value="matched"]');
       const matchedSpacing = (await state(page)).spacing;
       assert.equal(await page.evaluate(() => matchMedia('(hover: none) and (pointer: coarse)').matches), mobile);
 
@@ -196,7 +197,7 @@ async function cameraView(page, polar, azimuth = 0) {
         assert.equal((await state(page)).zoom, 1, 'Double-tap must still return to top from a tilted view');
         await doublePrimary(page, viewport, mobile);
         await cameraView(page, Math.PI / 2);
-        await match.evaluate(input => input.click());
+        await manual.evaluate(input => input.click());
         const front = await state(page);
         const stretched = await pinch(page, session, viewport, 2, 1.6, 'vertical');
         assert.ok(stretched.at(-1).spacing > front.spacing + 0.1);
@@ -218,7 +219,7 @@ async function cameraView(page, polar, azimuth = 0) {
         assert.equal((await state(page)).spacing, matchedSpacing);
         assert.equal(await match.isChecked(), true);
         assert.equal((await state(page)).index, front.index);
-        await match.evaluate(input => input.click());
+        await manual.evaluate(input => input.click());
         assert.equal((await state(page)).spacing, wideSpacing, 'Manual spacing is retained after a reset');
         await match.evaluate(input => input.click());
 
@@ -273,7 +274,7 @@ async function cameraView(page, polar, azimuth = 0) {
         await page.click('#settingsBtn');
         await doublePrimary(page, viewport, mobile);
         await cameraView(page, Math.PI / 2);
-        await match.evaluate(input => input.click());
+        await manual.evaluate(input => input.click());
         const front = await state(page);
         await page.keyboard.down('Shift');
         await page.mouse.wheel(0, -120);

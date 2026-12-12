@@ -124,11 +124,15 @@ export function monthlyTemperatureAnomalies(records, display = 'anomaly') {
         if (year >= 1951 && year <= 1980) { sums[ordinal % 12] += row.mean; counts[ordinal % 12]++; }
     }
     if (counts.some(count => count !== 30)) return [];
+    return groupMonthlyTemperatures(records, (row, month) => display === 'temperature' ? row.mean : row.mean - sums[month] / 30);
+}
+
+export function groupMonthlyTemperatures(records, valueForMonth) {
     const years = new Map();
     for (const row of records) {
         const ordinal = monthNumber(row.month), year = Math.floor(ordinal / 12), month = ordinal % 12;
         if (!years.has(year)) years.set(year, { year, anomalies: [], fractions: [] });
-        years.get(year).anomalies.push(display === 'temperature' ? row.mean : row.mean - sums[month] / 30);
+        years.get(year).anomalies.push(valueForMonth(row, month));
         years.get(year).fractions.push(month / 12);
     }
     return [...years.values()];

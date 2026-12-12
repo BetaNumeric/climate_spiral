@@ -78,7 +78,7 @@ window.lineTest = {
 
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: true,
-    args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'] });
+    args: ['--enable-unsafe-swiftshader', '--disable-accelerated-video-encode'] });
   try {
     for (const [name, viewport] of Object.entries({ desktop: { width: 1280, height: 800 }, mobile: { width: 390, height: 844 } })) {
       const context = await browser.newContext({ viewport, isMobile: name === 'mobile', hasTouch: name === 'mobile', serviceWorkers: 'block', acceptDownloads: true });
@@ -91,7 +91,7 @@ window.lineTest = {
       });
       await page.goto('http://127.0.0.1:8000/index.html');
       await page.waitForFunction(() => window.lineTest?.ready());
-      await page.locator('#matchHeightsToggle').evaluate(input => input.click());
+      await page.locator('input[name="yearSpacingMode"][value="manual"]').evaluate(input => input.click());
       await page.evaluate(() => lineTest.prepare());
       await page.click('#settingsBtn');
       assert.deepEqual(await page.locator('.settings-body > details > summary').allTextContents(), ['View', 'Export', 'Data Source']);
@@ -120,7 +120,7 @@ window.lineTest = {
       assert.equal(original.capSides, 12);
       assert.equal(original.detail, 12);
       assert.equal(original.sampling, 12);
-      assert.equal(original.vertices, original.samples * 12 + 2);
+      assert.equal(original.vertices, (original.samples + original.capRings) * 12 + 2);
       const slider = page.locator('#thicknessSlider');
       for (const sides of ['4', '8', '24', '12']) {
         await page.selectOption('#tubeSides', sides);

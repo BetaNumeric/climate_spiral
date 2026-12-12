@@ -1,10 +1,12 @@
 const assert = require('node:assert/strict');
-const { mkdirSync, writeFileSync } = require('node:fs');
+const { mkdirSync, readFileSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { chromium } = require('playwright');
 
 const output = join(tmpdir(), 'climate-local-temperature');
+const germany = JSON.parse(readFileSync(join(__dirname, '../data/country-temperature/berkeley-earth/catalog.json'), 'utf8'))
+  .countries.find(country => country.code === 'DE');
 mkdirSync(output, { recursive: true });
 const hooks = `
 window.localTest = {
@@ -294,20 +296,21 @@ function weather(url) {
       await page.evaluate(() => localTest.frame());
       const country = await page.evaluate(() => localTest.state());
       assert.equal(country.countryCode, 'DE');
-      assert.equal(country.months, 1500);
+      assert.equal(country.months, germany.months);
       assert.ok(country.finite && country.litPixels > 300 && !country.overflow);
       assert.equal(country.monthRadius, global.monthRadius);
       assert.equal(requests.length, pointRequestCount, 'Country averages make no point-weather requests');
       assert.equal(geocodingRequests.length, geocodingRequestCount, 'Exact country names work without geocoding');
       assert.equal(await page.locator('#localSource').isVisible(), false, 'Country data has no unnecessary source picker');
+      assert.equal(await page.locator('#localCountrySource').isVisible(), false, 'An automatic choice needs no dropdown');
       assert.equal(await page.locator('#localSource option').count(), 2, 'Only the two city sources remain');
       assert.equal(await page.locator('#localStationFields').isVisible(), false);
-      assert.match(await page.locator('#localCountryDetails').textContent(), /2025-12/);
-      assert.match(await page.locator('#settingsSourceLink').textContent(), /CRU-CY/);
+      assert.equal(await page.locator('#localCountryDetails').textContent(), `${germany.first} to ${germany.last}`);
+      assert.match(await page.locator('#settingsSourceLink').textContent(), /Berkeley Earth BEST-HR/);
       await page.screenshot({ path: join(output, name + '-country-settings.png') });
       const countryLegend = await page.evaluate(() => localTest.legend());
       assert.ok(countryLegend.text.includes('Germany (country average)'));
-      assert.ok(countryLegend.text.some(text => text.includes('CRU-CY 4.10')));
+      assert.ok(countryLegend.text.some(text => text.includes('Berkeley Earth BEST-HR (CC BY-NC 4.0)')));
       assert.equal(countryLegend.text.some(text => text.includes('Open-Meteo') || text.includes('NOAA')), false);
       await page.click('#settingsBtn');
       await page.click('#infoBtn');
@@ -322,6 +325,15 @@ function weather(url) {
       await page.locator('#localSearchForm button[type="submit"]').click();
       await page.getByRole('button', { name: 'France (country average)', exact: true }).click();
       await saved();
+      assert.equal(await page.locator('#localCountrySource').inputValue(), 'cru');
+      assert.equal(await page.locator('#localCountrySourceNote').isVisible(), false);
+      await page.selectOption('#localCountrySource', 'berkeley');
+      await saved();
+      assert.match(await page.locator('#infoLocation').textContent(), /includes overseas territories/);
+      assert.equal(await page.locator('#localCountrySourceNote').isVisible(), true);
+      await page.selectOption('#localCountrySource', 'cru');
+      await saved();
+      assert.equal(await page.locator('#localCountrySourceNote').isVisible(), false);
       const countryRequestCount = countryRequests.length;
       await page.reload();
       await page.waitForFunction(() => window.localTest?.ready());
@@ -500,7 +512,7 @@ function weather(url) {
       assert.equal((await page.evaluate(() => localTest.state())).dataset, 'temperature');
       assert.equal(await page.locator('#localLocateBtn').isDisabled(), false);
       assert.deepEqual(errors, []);
-      console.log(name + ': reanalysis, NOAA stations, CRU countries, and device location passed search, rendering, persistence, errors, and switching checks');
+      console.log(name + ': reanalysis, NOAA stations, Berkeley Earth and CRU countries, and device location passed search, rendering, persistence, errors, and switching checks');
       await context.close();
     }
     console.log('Screenshots: ' + output);

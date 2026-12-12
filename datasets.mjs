@@ -6,7 +6,8 @@ import { areAdjacentMonths } from './spiral-layout.mjs';
 import { SEA_ICE_VOLUME_SCALE } from './dataset-display.mjs';
 import { LOCAL_TEMPERATURE_SOURCE, parseLocalTemperatureData } from './local-temperature-data.mjs';
 import { STATION_SOURCE, parseStationTemperatureData } from './station-temperature-data.mjs';
-import { COUNTRY_SOURCE, parseCountryTemperatureData } from './country-temperature-data.mjs';
+import { BERKELEY_COUNTRY_CREDIT, BERKELEY_COUNTRY_HREF, BERKELEY_COUNTRY_LICENSE, BERKELEY_COUNTRY_SOURCE,
+    COUNTRY_SOURCE, parseCountryTemperatureData } from './country-temperature-data.mjs';
 import { SEA_LEVEL_SOURCE_URL, fetchSeaLevelData, parseSeaLevelData } from './sea-level-data.mjs';
 import { METHANE_DATA_URL, parseMethaneData } from './methane-data.mjs';
 import { fetchSeaIceData, parseSeaIceData } from './sea-ice-data.mjs';
@@ -48,7 +49,7 @@ export const DATASET_CONFIG = {
         parse: (text, display = 'anomaly') => {
             try {
                 const snapshot = typeof text === 'string' ? JSON.parse(text) : text;
-                return snapshot.source === 'CRU-CY' ? parseCountryTemperatureData(snapshot, display)
+                return snapshot.country ? parseCountryTemperatureData(snapshot, display)
                     : snapshot.adjustment === 'QCF' ? parseStationTemperatureData(snapshot, display) : parseLocalTemperatureData(snapshot, display);
             } catch { return []; }
         },
@@ -206,10 +207,16 @@ export function getDatasetPresentation(datasetKey, { mode = 'station', snapshot 
                 + (absolute ? 'Monthly mean air temperatures in \u00b0C. ' : 'Anomalies are relative to this station\'s 1951-1980 average for each calendar month. ')
                 + 'Missing months remain gaps. Location search: Open-Meteo / GeoNames.' };
     } else if (datasetKey === 'local' && (snapshot?.country || (!snapshot && mode === 'country'))) {
-        dataset = { ...dataset, metricLabel: absolute ? 'Country Temperature' : 'Country Anomaly', sourceLabel: 'CRU-CY / University of East Anglia', sourceHref: COUNTRY_SOURCE,
-            description: 'Area-weighted monthly country temperatures from CRU-CY, '
+        const berkeley = snapshot?.source === BERKELEY_COUNTRY_SOURCE;
+        dataset = { ...dataset, metricLabel: absolute ? 'Country Temperature' : 'Country Anomaly',
+            sourceLabel: berkeley ? BERKELEY_COUNTRY_CREDIT : 'CRU-CY / University of East Anglia',
+            sourceHref: berkeley ? BERKELEY_COUNTRY_HREF : COUNTRY_SOURCE,
+            ...(berkeley && { licenseHref: BERKELEY_COUNTRY_LICENSE }),
+            description: (berkeley ? 'Berkeley Earth BEST-HR beta estimates from weather station records, '
+                : 'Area-weighted monthly country temperatures from CRU-CY, ')
                 + (absolute ? 'shown as monthly means in \u00b0C. ' : 'relative to the country\'s 1951-1980 average for each calendar month. ')
-                + 'Provider-defined land regions; some islands and overseas territories are separate. Updated annually. Where observations are sparse, CRU can substitute climatological values; a complete series does not imply complete observational coverage.' };
+                + (berkeley ? 'Provider-defined land regions. Missing months remain gaps. Early estimates can have greater uncertainty.'
+                    : 'Provider-defined land regions; some islands and overseas territories are separate. Updated annually. Where observations are sparse, CRU can substitute climatological values; a complete series does not imply complete observational coverage.') };
     }
     return dataset;
 }

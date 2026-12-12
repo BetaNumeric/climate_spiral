@@ -60,15 +60,16 @@ function harness({ unavailable } = {}) {
 test('a successful install caches active dependencies and only clears older app caches', async () => {
     const { stores, lifecycle, requests, dispatch } = harness();
     await dispatch('install');
-    assert.equal(requests.filter(url => url.startsWith(root + 'data/')).length, 14);
+    assert.equal(requests.filter(url => url.startsWith(root + 'data/')).length, 15);
     for (const asset of ['data/NH.Ts+dSST.txt', 'data/SH.Ts+dSST.txt', 'data/country-temperature/catalog.json',
+        'data/country-temperature/berkeley-earth/catalog.json',
         'data/piomas-monthly.txt', 'data/ocean-ph.json', 'data/era5-temperature.json', 'data/sea-ice-north.json',
         'data/sea-ice-south.json', 'datasets.mjs', 'dataset-loader.mjs', 'dataset-picker.mjs',
         'auto-hide-controls.mjs', 'embed-config.mjs', 'gistemp-data.mjs', 'era5-data.mjs', 'svg-export.mjs']) {
         assert(requests.includes(root + asset), asset);
     }
     assert(requests.some(url => url.endsWith('/utils/TextureUtils.js')));
-    assert(!requests.some(url => /data\/country-temperature\/[A-Z]{2}\.json$/.test(url)), 'Country records are cached on demand');
+    assert(!requests.some(url => /data\/country-temperature\/(?:berkeley-earth\/)?[A-Z]{2}\.json$/.test(url)), 'Country records are cached on demand');
     assert(requests.every(url => !/oras5|giomas|enso|Rnino34|\/archive\//i.test(url)));
     await dispatch('activate');
     assert(!stores.has(oldKey));

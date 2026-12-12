@@ -1,0 +1,22 @@
+Berkeley Earth Surface Temperature - High-Resolution (BEST-HR)
+Monthly land temperature series for countries and territories
+
+Data by Berkeley Earth: https://berkeleyearth.org/data/
+Rohde, R. A., Calvert, B., and Hausfather, Z. (2026), BEST-HR dataset description:
+https://doi.org/10.5194/essd-2026-412
+
+The Berkeley Earth data in this directory are licensed under Creative Commons
+Attribution-NonCommercial 4.0 International (CC BY-NC 4.0):
+https://creativecommons.org/licenses/by-nc/4.0/
+They are not covered by the MIT licence for the Climate Spiral code. Commercial
+use requires separate permission from Berkeley Earth. Retain the source and
+licence attribution when sharing the data or visualizations based on them.
+
+Climate Spiral adapted the BEST-HR country tables by mapping provider regions
+to country codes, preserving published anomalies and uncertainties, excluding
+missing values, placeholders and incomplete months, and expressing the 12
+reference temperatures as absolute seasonal means in Celsius. The app adds
+the corresponding reference temperature to each anomaly in Temperature mode.
+Geographic scope notes identify wider provider regions; the underlying values
+are never joined with CRU data. The analysis date is recorded in catalog.json
+and each country file. The source data are a beta release subject to revision.

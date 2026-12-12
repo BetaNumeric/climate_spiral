@@ -150,6 +150,7 @@ async function openFrame(page, url, key, full = false) {
                 await page.getByRole('button', { name: 'Update Code' }).click();
                 fixture = await editor.inputValue();
                 assert.match(fixture, /country=DE/);
+                assert.match(fixture, /countrySource=berkeley-earth/);
                 assert.match(fixture, /display=temperature/);
                 await page.locator('#embedMode').selectOption('full');
                 const fullFixture = await editor.inputValue();
@@ -157,7 +158,12 @@ async function openFrame(page, url, key, full = false) {
                 assert(!await page.locator('#embedControlsRow').isVisible());
                 const countryFrame = await openFrame(page, hostUrl, 'local');
                 assert.match(await countryFrame.locator('#embedDatasetName').textContent(), /Germany.*Country Temperature/);
-                assert.match(await countryFrame.locator('#embedSource').textContent(), /CRU-CY/);
+                assert.match(await countryFrame.locator('#embedSource').textContent(), /Berkeley Earth BEST-HR/);
+                assert.ok((await countryFrame.evaluate(() => embedTest.pixels())).distinct > 100, 'country embed draws the record');
+
+                fixture = fixture.replace('&amp;countrySource=berkeley-earth', '');
+                const legacyCountryFrame = await openFrame(page, hostUrl, 'local');
+                assert.match(await legacyCountryFrame.locator('#embedSource').textContent(), /CRU-CY/);
 
                 fixture = publicFixture;
 

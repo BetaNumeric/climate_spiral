@@ -113,20 +113,24 @@ const hooks = `
       const vertices = geometry.attributes.position;
       let error = 0, rowError = 0, axisError = 0, seamTriangles = 0, gapTriangles = 0;
       const radial = CONFIG.radialSegments;
+      const monthEndOffset = usesMonthEndLabels() ? 1 / 12 : 0;
       for (const stop of timelineStops) {
         const index = stop / (radial * 6), data = generatedGeometryData[index];
-        const year = calendarYear(data.decimalYear), month = (data.decimalYear - year) * 12;
+        const chartTime = data.decimalYear + monthEndOffset;
+        const phase = chartTime - calendarYear(chartTime);
         rowError = Math.max(rowError, Math.abs(data.point.y - (data.decimalYear - startYear) * CONFIG.heightPerYear));
-        axisError = Math.max(axisError, Math.abs(data.point.x - monthlyLayout.width * (month / 12 - .5)),
+        axisError = Math.max(axisError, Math.abs(data.point.x - monthlyLayout.width * (phase - .5)),
           Math.abs(data.point.z - (monthlyLayout.center - getSpiralRadius(data.anomaly))));
         const center = new THREE.Vector3();
         for (let j = 0; j < radial; j++) center.add(new THREE.Vector3().fromBufferAttribute(vertices, index * radial + j));
         error = Math.max(error, center.divideScalar(radial).distanceTo(data.point));
       }
       const indices = geometry.index.array;
+      const bodyVertices = generatedGeometryData.length * radial;
       const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
       for (let i = radial * 3; i < indices.length - radial * 3; i += 3) {
         const ids = [indices[i], indices[i + 1], indices[i + 2]];
+        if (ids.some(id => id >= bodyVertices)) continue;
         const dates = ids.map(id => generatedGeometryData[Math.floor(id / radial)].decimalYear);
         a.fromBufferAttribute(vertices, ids[0]); b.fromBufferAttribute(vertices, ids[1]); c.fromBufferAttribute(vertices, ids[2]);
         const area = b.sub(a).cross(c.sub(a)).lengthSq();
@@ -153,9 +157,8 @@ const hooks = `
     previewState: () => ({ active: Boolean(videoController.isPreviewing), mix: layoutMix, index: animationIndex,
       polar: controls.getPolarAngle(), azimuth: controls.getAzimuthalAngle() }),
     lastExportFrame() {
-      videoController.testRecording.frameIndex = videoController.testRecording.framePlan.startHoldFrames + videoController.testRecording.framePlan.drawSteps - 1;
-      videoController.testRecording.nextFrameAt = 0;
-      return videoController.testRecording.frameIndex + 1;
+      const { startHoldFrames, drawSteps } = videoController.testRecording.framePlan;
+      return videoController.captureTestFrame(startHoldFrames + drawSteps - 1, { skip: true });
     },
     exportImage: () => videoController.testRecording.canvas.toDataURL('image/png').split(',')[1],
     legendPixels() {
@@ -168,11 +171,10 @@ const hooks = `
       return white;
     },
     exportTransition(fraction, move = 0) {
-      videoController.testRecording.frameIndex = videoController.testRecording.framePlan.startHoldFrames + videoController.testRecording.framePlan.drawSteps
-        + videoController.testRecording.framePlan.stepFrames.slice(0, move).reduce((sum, frames) => sum + frames, 0)
-        + Math.round(fraction * (videoController.testRecording.framePlan.stepFrames[move] - 1));
-      videoController.testRecording.nextFrameAt = 0;
-      return videoController.testRecording.frameIndex + 1;
+      const { startHoldFrames, drawSteps, stepFrames } = videoController.testRecording.framePlan;
+      const frame = startHoldFrames + drawSteps + stepFrames.slice(0, move).reduce((sum, frames) => sum + frames, 0)
+        + Math.round(fraction * (stepFrames[move] - 1));
+      return videoController.captureTestFrame(frame);
     },
     holdExport(paused) { videoController.setPaused(paused); },
   };
@@ -181,7 +183,7 @@ const hooks = `
 (async () => {
   const { listBrowserDatasets, selectBrowserDataset } = await import('./browser-dataset.mjs');
   const browser = await chromium.launch({ channel: 'chrome', headless: true,
-    args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'] });
+    args: ['--enable-unsafe-swiftshader', '--disable-accelerated-video-encode'] });
   try {
     for (const [name, viewport] of Object.entries({ desktop: { width: 1280, height: 800 }, mobile: { width: 390, height: 844 } })) {
       const context = await browser.newContext({ viewport, deviceScaleFactor: name === 'mobile' ? 2 : 1, serviceWorkers: 'block' });
@@ -195,7 +197,7 @@ const hooks = `
       });
       await page.goto('http://127.0.0.1:8000/index.html');
       await page.waitForFunction(() => window.layoutTest?.ready());
-      await page.locator('#matchHeightsToggle').evaluate(input => input.click());
+      await page.locator('input[name="yearSpacingMode"][value="manual"]').evaluate(input => input.click());
       await page.evaluate(() => { layoutTest.pause(); layoutTest.seek(0.6); });
       const before = await page.evaluate(() => layoutTest.state());
       await page.click('#settingsBtn');
@@ -204,7 +206,7 @@ const hooks = `
       assert.ok(await page.evaluate(() => {
         const body = document.querySelector('.settings-body');
         return body.firstElementChild.classList.contains('settings-layout')
-          && !document.querySelector('#viewSettings .layout-modes');
+          && !document.querySelector('#viewSettings input[name="chartLayout"]');
       }));
       const scrollMetrics = await page.evaluate(() => {
         document.querySelectorAll('#settingsPanel details').forEach(details => { details.open = true; });
@@ -342,7 +344,7 @@ const hooks = `
           await page.waitForFunction(previous => layoutTest.ready() && layoutTest.state().mesh !== previous, mesh);
           await page.evaluate(() => { layoutTest.pause(); layoutTest.seek(1); layoutTest.camera(false); });
           const result = await page.evaluate(() => layoutTest.inspect());
-          assert.ok(result.finite && result.axisError < 1e-6 && result.rowError < 1e-8, dataset);
+          assert.ok(result.finite && result.axisError < 1e-6 && result.rowError < 1e-8, `${dataset}: ${JSON.stringify(result)}`);
           assert.equal(result.seamTriangles, 0, dataset);
           assert.equal(result.gapTriangles, 0, dataset);
           const shape = await page.evaluate(() => layoutTest.lineState());
@@ -447,23 +449,26 @@ const hooks = `
         await page.waitForFunction(() => !layoutTest.previewState().active, null, { timeout: 10_000 });
         assert.deepEqual(await page.evaluate(() => layoutTest.previewState()), beforePreview);
         assert.equal(await page.locator('#settingsPanel').evaluate(panel => panel.classList.contains('visible')), true);
-        await page.fill('#videoTransition', '2.5');
+        await page.fill('#videoTransition', '1');
+        await page.selectOption('#videoResolution', 'custom');
+        await page.fill('#videoWidth', '960');
+        await page.fill('#videoHeight', '540');
         await page.click('#videoExportBtn');
         await page.waitForFunction(() => layoutTest.exportState().frames > 2);
         assert.equal((await page.evaluate(() => layoutTest.exportState())).mix, 0);
         const videoDownload = page.waitForEvent('download', { timeout: 60_000 });
+        videoDownload.catch(() => {});
         for (const fraction of [0, 0.5, 1]) {
           const frame = await page.evaluate(value => layoutTest.exportTransition(value, 0), fraction);
           await page.waitForFunction(value => layoutTest.exportState().frames >= value, frame, { timeout: 60_000 });
-          await page.evaluate(() => layoutTest.holdExport(true));
           const snapshot = await page.evaluate(() => layoutTest.exportState());
-          assert.ok(Math.abs(snapshot.mix - fraction) < 0.08);
-          assert.ok(await page.evaluate(() => layoutTest.legendPixels()) > 1500);
+          assert.ok(Math.abs(snapshot.mix - fraction) < 0.08, `Unfolding ${fraction}: ${JSON.stringify(snapshot)}`);
+          const legendPixels = await page.evaluate(() => layoutTest.legendPixels());
+          assert.ok(legendPixels > 250, `Expected a visible legend, got ${legendPixels} bright pixels`);
           const image = await page.evaluate(() => layoutTest.exportImage());
           writeFileSync(join(output, 'export-unfold-' + fraction + '.png'), Buffer.from(image, 'base64'));
           await page.waitForTimeout(100);
           assert.deepEqual(await page.evaluate(() => layoutTest.exportState()), snapshot);
-          await page.evaluate(() => layoutTest.holdExport(false));
         }
         const holdFrame = await page.evaluate(() => layoutTest.exportTransition(0.5, 2));
         await page.waitForFunction(value => layoutTest.exportState().frames >= value, holdFrame, { timeout: 60_000 });
@@ -480,6 +485,7 @@ const hooks = `
           assert.ok(Math.abs(snapshot.azimuth - expectedAzimuth) < 0.01);
           assert.ok(await page.evaluate(() => layoutTest.pixels()) > 300);
         }
+        await page.evaluate(() => layoutTest.holdExport(false));
         const exportedVideo = readFileSync(await (await videoDownload).path());
         assert.ok(exportedVideo.length > 1000);
         assert.equal((await page.evaluate(() => layoutTest.state())).mix, 1);

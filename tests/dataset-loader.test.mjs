@@ -47,6 +47,38 @@ test('bundled loading passes parsed data and source through one completion callb
     assert.deepEqual(h.statuses, [['Loading data...'], ['Local Data', '#2ecc71', 3000]]);
 });
 
+test('bundled preparation reads a reference without applying it as the selected dataset', async () => {
+    let reference;
+    const h = harness({ prepareBundled: async (key, readText) => {
+        assert.equal(key, 'local');
+        reference = await readText(DATASET_CONFIG.temperature.localPath);
+    } });
+    h.select('local');
+    await h.loader.loadBundled();
+    assert.equal(reference, valid);
+    assert.equal(h.data.length, 0);
+    assert.deepEqual(h.localCalls, ['activate']);
+});
+
+test('switching datasets cancels a reference read and does not activate the old dataset', async () => {
+    const pending = deferred();
+    const h = harness({
+        fetchData: () => h.requests.length === 1 ? pending.promise : Promise.resolve(response()),
+        prepareBundled: async (key, readText) => {
+            if (key === 'local') await readText(DATASET_CONFIG.temperature.localPath).catch(() => {});
+        },
+    });
+    h.select('local');
+    const startup = h.loader.loadBundled();
+    h.select('temperature');
+    await h.loader.loadBundled();
+    assert.equal(h.requests[0].signal.aborted, true);
+    pending.resolve(response());
+    await startup;
+    assert.deepEqual(h.localCalls, []);
+    assert.equal(h.loader.current.key, 'temperature');
+});
+
 test('an unfinished published local startup cannot replace a subsequently selected dataset', async () => {
     const h = harness();
     const pending = deferred();

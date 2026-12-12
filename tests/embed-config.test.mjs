@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildEmbedCode, readEmbedConfig } from '../embed-config.mjs';
+import { buildEmbedCode, getEmbedLocationName, readEmbedConfig } from '../embed-config.mjs';
 
 test('only explicit embed links alter viewer startup', () => {
     assert.equal(readEmbedConfig('?dataset=ocean&controls=0'), null);
@@ -88,4 +88,16 @@ test('local embeds carry only a public record ID and display mode', () => {
     }
     assert(!readEmbedConfig('?embed=1&dataset=local&country=DE&station=AJ000037985').local);
     assert(!readEmbedConfig('?embed=1&dataset=local&station=..%2Finvalid').local);
+});
+
+test('country embeds can pin Berkeley Earth without changing legacy URLs or station embeds', () => {
+    const options = { dataset: 'local', country: 'DK', countrySource: 'berkeley-earth' };
+    const code = buildEmbedCode('https://example.test/', options);
+    const url = new URL(code.match(/src="([^"]+)"/)[1].replaceAll('&amp;', '&'));
+    assert.deepEqual(readEmbedConfig(url.search).local, { country: 'DK', countrySource: 'berkeley-earth', display: 'anomaly' });
+    assert.deepEqual(readEmbedConfig('?embed=1&dataset=local&country=DK').local, { country: 'DK', display: 'anomaly' });
+    assert(!readEmbedConfig('?embed=1&dataset=local&country=DK&countrySource=invalid').local.countrySource);
+    assert(!readEmbedConfig('?embed=1&dataset=local&station=AJ000037985&countrySource=berkeley-earth').local.countrySource);
+    assert.equal(getEmbedLocationName({ country: { name: 'Denmark' }, scope: 'includes Greenland',
+        location: { name: 'Denmark (includes Greenland)' } }), 'Denmark (includes Greenland)');
 });

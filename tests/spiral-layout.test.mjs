@@ -1,7 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calendarYear, yearlySegments, monthlyGraphSamples, layoutEase, graphLayout, unrollPolar, unrollFrame,
-  monthLabelOpacity, graphYearLabelOffset, verticalGuidePosition, isConnectedDataSegment, fitTopHalfHeight } from '../spiral-layout.mjs';
+  monthLabelOpacity, graphYearLabelOffset, verticalGuidePosition, isConnectedDataSegment, fitTopHalfHeight,
+  matchedYearSpacing, yearLabelInterval } from '../spiral-layout.mjs';
+
+test('matched year spacing stretches short records but leaves room for the line in long records', () => {
+  assert.equal(matchedYearSpacing(10, 0.24, 35, 1), 1);
+  assert.equal(matchedYearSpacing(50, 0.24, 35, 1), 0.7);
+  assert.equal(matchedYearSpacing(300, 0.36, 35, 1), 0.36 * 1.05);
+  assert.equal(matchedYearSpacing(300, 0.012, 35, 1), 35 / 300);
+});
+
+test('matching the Tight Fit reference adds clearance only after a record outgrows it', () => {
+  const width = 0.24;
+  const target = 147 * width;
+  assert.ok(Math.abs(matchedYearSpacing(147, width, target, 1) - width) < 1e-10);
+  const justOver = matchedYearSpacing(148, width, target, 1);
+  assert.ok(justOver > width && justOver < width * 1.05);
+  assert.equal(matchedYearSpacing(300, width, target, 1), width * 1.05);
+});
+
+test('close year spacing uses wider intervals without making ticks irregular', () => {
+  assert.equal(yearLabelInterval(0.24), 10);
+  assert.equal(yearLabelInterval(0.1), 20);
+  assert.equal(yearLabelInterval(0.05), 50);
+  assert.equal(yearLabelInterval(0.012), 200);
+  assert.equal(yearLabelInterval(0), Infinity);
+});
 
 test('top fit uses the short edge, blends to side framing and fades out while unwrapping', () => {
   for (const aspect of [16 / 9, 1, 9 / 16]) {

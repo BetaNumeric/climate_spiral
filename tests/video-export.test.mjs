@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { VIDEO_EXPORT_FPS, getVideoDimensions, getVideoFramePlan, getVideoFrameTiming,
-  getVideoLayout, getVideoOrbitFrame, getVideoGraphHalfHeight, getVideoRecorderOptions, DEFAULT_VIDEO_CAMERA_PATH,
+  getVideoLayout, getVideoOrbitFrame, getVideoGraphHalfHeight, getVideoBitrate, DEFAULT_VIDEO_CAMERA_PATH,
   DEFAULT_VIDEO_MOVE_SECONDS, MAX_VIDEO_PATH_STEPS } from '../video-export.mjs';
 
 const move = seconds => ({ type: 'view', seconds });
@@ -121,12 +121,21 @@ test('unwrapped video framing uses the projected graph at each camera angle', ()
   assert.ok(getVideoGraphHalfHeight(graph, aspect, Math.PI / 2, 0) > right, 'front view needs more width');
 });
 
-test('recording requests frequent keyframes and a resolution-scaled bitrate', () => {
-  assert.deepEqual(getVideoRecorderOptions('video/mp4;codecs=avc1', 1920, 1080), {
-    mimeType: 'video/mp4;codecs=avc1', videoBitsPerSecond: 12000000, videoKeyFrameIntervalDuration: 500,
-  });
-  assert.equal(getVideoRecorderOptions('video/webm', 3840, 2160).videoBitsPerSecond, 48000000);
-  assert.equal(getVideoRecorderOptions('video/webm', 640, 360).videoKeyFrameIntervalCount, undefined);
+test('enlarging the video scene cannot crop the height of a tall stack in a side view', () => {
+  for (const aspect of [16 / 9, 9 / 16]) {
+    const sideFit = 68;
+    const frame = getVideoOrbitFrame(22, 64, aspect, null, 1.28, 24.5, sideFit);
+    assert.equal(frame.visibleHalfHeight, sideFit);
+    assert.ok(frame.visibleHalfHeight * aspect >= 24.5);
+    const perspective = getVideoOrbitFrame(22, 64, aspect, 45, 1.28, 24.5, sideFit);
+    assert.ok((perspective.distance - 22) * Math.tan(Math.PI / 8) >= sideFit);
+  }
+});
+
+test('video bitrate scales above Full HD and has a lower bound for small exports', () => {
+  assert.equal(getVideoBitrate(1920, 1080), 12000000);
+  assert.equal(getVideoBitrate(3840, 2160), 48000000);
+  assert.equal(getVideoBitrate(640, 360), 12000000);
 });
 
 test('video duration follows monthly observations, speed, and camera turn', () => {

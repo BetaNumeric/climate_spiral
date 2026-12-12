@@ -1,12 +1,28 @@
-import { monthlyTemperatureAnomalies } from './local-temperature-data.mjs';
+import { groupMonthlyTemperatures, monthlyTemperatureAnomalies } from './local-temperature-data.mjs';
 
 export const COUNTRY_SOURCE = 'https://crudata.uea.ac.uk/cru/data/hrg/';
-export const COUNTRY_CATALOG_URL = './data/country-temperature/catalog.json';
+export const BERKELEY_COUNTRY_ID = 'berkeley-earth';
+export const BERKELEY_COUNTRY_SOURCE = 'Berkeley Earth BEST-HR';
+export const BERKELEY_COUNTRY_HREF = 'https://berkeleyearth.org/data/';
+export const BERKELEY_COUNTRY_LICENSE = 'https://creativecommons.org/licenses/by-nc/4.0/';
+export const BERKELEY_COUNTRY_CREDIT = BERKELEY_COUNTRY_SOURCE + ' (CC BY-NC 4.0)';
 const CODE = /^[A-Z]{2}$/;
 const RELEASE = /^4\.\d{2}$/;
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const SOURCE = 'CRU-CY';
+const BASELINE = '1951-1980';
+const DATA_PATH = './data/country-temperature/';
+export const COUNTRY_CATALOG_URL = DATA_PATH + 'catalog.json';
+const dataPath = source => source === BERKELEY_COUNTRY_SOURCE ? DATA_PATH + BERKELEY_COUNTRY_ID + '/' : DATA_PATH;
 const monthKey = (year, month) => `${year}-${String(month + 1).padStart(2, '0')}`;
+const monthOrdinal = month => Number(month.slice(0, 4)) * 12 + Number(month.slice(5));
 const requestSignal = signal => signal ? AbortSignal.any([signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000);
+
+function validBerkeleyRelease(release, now) {
+    if (typeof release !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(release) || release > now.toISOString().slice(0, 10)) return false;
+    const date = new Date(release + 'T00:00:00Z');
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === release;
+}
 
 function validateCountry(country) {
     if (!country || !CODE.test(country.code) || typeof country.name !== 'string' || !country.name.trim()
@@ -45,12 +61,42 @@ export function parseCountryTable(text, expectedRegion, now = new Date()) {
     return { records, through: monthKey(last, 11) };
 }
 
-export function readCountrySnapshot(text) {
-    const data = typeof text === 'string' ? JSON.parse(text) : text;
-    if (data?.version !== 1 || data.source !== SOURCE || !RELEASE.test(data.release) || !/^\d{10}$/.test(data.run) || data.units !== 'celsius'
-        || data.baseline !== '1951-1980') throw new Error('Invalid country temperature file.');
+const validBerkeleyScope = scope => scope === undefined || (typeof scope === 'string' && /^includes [A-Za-z][A-Za-z ]{0,59}$/.test(scope));
+
+function readBerkeleySnapshot(data, now) {
+    if (!validBerkeleyRelease(data.release, now) || typeof data.sourceRegion !== 'string' || !data.sourceRegion.trim()
+        || data.sourceRegion.length > 150 || typeof data.through !== 'string' || !MONTH.test(data.through) || data.through >= data.release.slice(0, 7)
+        || !validBerkeleyScope(data.scope) || !Array.isArray(data.normals) || data.normals.length !== 12
+        || !data.normals.every(value => Number.isFinite(value) && value >= -100 && value <= 70)
+        || !Array.isArray(data.series) || data.series.length < 360
+        || data.series.length > monthOrdinal(data.through) - monthOrdinal('1750-01') + 1) {
+        throw new Error('Invalid Berkeley Earth country temperature file.');
+    }
     const country = validateCountry(data.country);
-    const parsed = parseCountryTable(data.text, country.region);
+    let previous = '', baselineMonths = 0;
+    const records = data.series.map(row => {
+        if (!Array.isArray(row) || row.length !== 3) throw new Error('Invalid Berkeley Earth monthly row.');
+        const [month, anomaly, uncertainty] = row;
+        if (typeof month !== 'string' || !MONTH.test(month) || month < '1750-01' || month <= previous || month > data.through
+            || !Number.isFinite(anomaly) || !Number.isFinite(uncertainty) || uncertainty < 0
+            || (anomaly === 0 && uncertainty === 0)) throw new Error('Invalid Berkeley Earth monthly row.');
+        const mean = data.normals[Number(month.slice(5)) - 1] + anomaly;
+        if (mean < -100 || mean > 70) throw new Error('Invalid Berkeley Earth monthly temperature.');
+        if (month >= '1951-01' && month <= '1980-12') baselineMonths++;
+        previous = month;
+        return { month, mean, anomaly };
+    });
+    if (baselineMonths !== 360 || previous !== data.through) throw new Error('Invalid Berkeley Earth baseline or coverage.');
+    return { ...data, records, location: { name: `${country.name} (${data.scope ?? 'country average'})` } };
+}
+
+export function readCountrySnapshot(text, now = new Date()) {
+    const data = typeof text === 'string' ? JSON.parse(text) : text;
+    if (data?.version !== 1 || data.units !== 'celsius' || data.baseline !== BASELINE) throw new Error('Invalid country temperature file.');
+    if (data.source === BERKELEY_COUNTRY_SOURCE) return readBerkeleySnapshot(data, now);
+    if (data.source !== SOURCE || !RELEASE.test(data.release) || !/^\d{10}$/.test(data.run)) throw new Error('Invalid country temperature file.');
+    const country = validateCountry(data.country);
+    const parsed = parseCountryTable(data.text, country.region, now);
     if (data.through !== parsed.through || !monthlyTemperatureAnomalies(parsed.records).length) {
         throw new Error('The country record does not have a complete 1951-1980 baseline.');
     }
@@ -58,25 +104,41 @@ export function readCountrySnapshot(text) {
 }
 
 export function parseCountryTemperatureData(text, display = 'anomaly') {
-    try { return monthlyTemperatureAnomalies(readCountrySnapshot(text).records, display); }
-    catch { return []; }
+    try {
+        const snapshot = readCountrySnapshot(text);
+        if (snapshot.source !== BERKELEY_COUNTRY_SOURCE) return monthlyTemperatureAnomalies(snapshot.records, display);
+        if (!['anomaly', 'temperature'].includes(display)) return [];
+        return groupMonthlyTemperatures(snapshot.records, row => display === 'temperature' ? row.mean : row.anomaly);
+    } catch { return []; }
 }
 
-export function readCountryCatalog(text) {
+export function readCountryCatalog(text, source = SOURCE, now = new Date()) {
     const data = typeof text === 'string' ? JSON.parse(text) : text;
-    if (data?.version !== 1 || data.source !== SOURCE || !RELEASE.test(data.release) || !/^\d{10}$/.test(data.run) || data.baseline !== '1951-1980'
+    const berkeley = source === BERKELEY_COUNTRY_SOURCE;
+    if (data?.version !== 1 || data.source !== source || data.baseline !== BASELINE
+        || !(berkeley ? validBerkeleyRelease(data.release, now) : source === SOURCE && RELEASE.test(data.release) && /^\d{10}$/.test(data.run))
         || !Array.isArray(data.countries) || !data.countries.length || data.countries.length > 300) throw new Error('Invalid country catalog.');
     const codes = new Set();
     for (const country of data.countries) {
         validateCountry(country);
-        if (codes.has(country.code) || country.first !== '1901-01' || !/^\d{4}-12$/.test(country.last)
-            || Number(country.last.slice(0, 4)) < 1980 || Number(country.last.slice(0, 4)) >= new Date().getUTCFullYear()
+        const validPeriod = berkeley ? MONTH.test(country.first) && MONTH.test(country.last) && country.first >= '1750-01'
+            && country.first <= '1951-01' && country.last >= '1980-12' && country.last < data.release.slice(0, 7)
+            : country.first === '1901-01' && /^\d{4}-12$/.test(country.last)
+                && Number(country.last.slice(0, 4)) >= 1980 && Number(country.last.slice(0, 4)) < now.getUTCFullYear();
+        if (codes.has(country.code) || !validPeriod || (berkeley && !validBerkeleyScope(country.scope))
             || !Number.isInteger(country.months) || country.months < 360
-            || country.months > (Number(country.last.slice(0, 4)) - 1900) * 12
+            || country.months > monthOrdinal(country.last) - monthOrdinal(country.first) + 1
             || !/^[a-f0-9]{64}$/.test(country.hash)) throw new Error('Invalid country coverage in catalog.');
         codes.add(country.code);
     }
     return data;
+}
+
+export function findBerkeleyOption(country, catalog) {
+    if (catalog?.source !== BERKELEY_COUNTRY_SOURCE) return null;
+    const record = catalog.countries.find(candidate => candidate.code === country.code && candidate.region === country.region);
+    if (!record || record.last < country.last || (record.last === country.last && record.months < country.months)) return null;
+    return { record, optional: Boolean(record.scope) || record.months < country.months };
 }
 
 const searchKey = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -109,22 +171,24 @@ export function combineCountryPlaces(catalog, query, places) {
     return [...countries, ...places.filter(place => !place.isCountry)].slice(0, 8);
 }
 
-export async function fetchCountryCatalog({ signal, fetchImpl = fetch } = {}) {
-    const response = await fetchImpl(COUNTRY_CATALOG_URL, { cache: 'no-store', signal: requestSignal(signal) });
+export async function fetchCountryCatalog({ source = SOURCE, signal, fetchImpl = fetch } = {}) {
+    const response = await fetchImpl(dataPath(source) + 'catalog.json', { cache: 'no-store', signal: requestSignal(signal) });
     if (!response.ok) throw new Error('The country catalog is unavailable. Please try again later.');
-    return readCountryCatalog(await response.json());
+    return readCountryCatalog(await response.json(), source);
 }
 
-export async function fetchCountryData(country, { signal, fetchImpl = fetch } = {}) {
+export async function fetchCountryData(country, { source = SOURCE, signal, fetchImpl = fetch } = {}) {
     validateCountry(country);
-    const response = await fetchImpl(`./data/country-temperature/${country.code}.json`, { cache: 'no-store', signal: requestSignal(signal) });
+    const response = await fetchImpl(dataPath(source) + `${country.code}.json`, { cache: 'no-store', signal: requestSignal(signal) });
     if (!response.ok) throw new Error('The country record is unavailable. Please try again later.');
     const text = await response.text();
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
     const hash = Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, '0')).join('');
     if (hash !== country.hash) throw new Error('Country data is being updated. Please retry shortly.');
     const snapshot = readCountrySnapshot(text);
-    if (snapshot.country.code !== country.code || snapshot.country.region !== country.region
-        || snapshot.through !== country.last || snapshot.records.length !== country.months) throw new Error('The source returned a different country record.');
+    if (snapshot.source !== source || snapshot.country.code !== country.code || snapshot.country.region !== country.region
+        || (source === BERKELEY_COUNTRY_SOURCE && snapshot.scope !== country.scope)
+        || snapshot.records[0].month !== country.first || snapshot.through !== country.last
+        || snapshot.records.length !== country.months) throw new Error('The source returned a different country record.');
     return snapshot;
 }

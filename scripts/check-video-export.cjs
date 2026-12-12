@@ -2,11 +2,42 @@
 const { chromium } = require(process.argv[2] || 'playwright');
 const assert = require('node:assert/strict');
 const { installVideoSessionHook } = require('./browser-test-hooks.cjs');
-const { mkdirSync, writeFileSync } = require('node:fs');
+const { mkdirSync, readFileSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { tmpdir } = require('node:os');
 const output = join(tmpdir(), 'climate-video-export');
 mkdirSync(output, { recursive: true });
+
+async function checkTimeline(download, expectedFrames) {
+  const { Input, BlobSource, MP4, WEBM, EncodedPacketSink } = await import('../vendor/mediabunny/mediabunny.min.mjs');
+  const mp4 = download.suggestedFilename().endsWith('.mp4');
+  const bytes = readFileSync(await download.path());
+  const input = new Input({ source: new BlobSource(new Blob([bytes])), formats: [mp4 ? MP4 : WEBM] });
+  try {
+    const track = await input.getPrimaryVideoTrack();
+    const sink = new EncodedPacketSink(track);
+    const frames = [];
+    for await (const packet of sink.packets()) frames.push({ time: packet.timestamp, duration: packet.duration, key: packet.type === 'key' });
+    frames.sort((a, b) => a.time - b.time);
+    assert.equal(frames.length, expectedFrames, 'Each planned frame must be present in the file, including holds');
+    const tolerance = mp4 ? 1e-8 : 0.0011;
+    let lastKey = -1;
+    frames.forEach(({ time, duration, key }, index) => {
+      assert.ok(Math.abs(time - index / 30) < tolerance, `Wrong timestamp for frame ${index}: ${time}`);
+      assert.ok(Math.abs(duration - 1 / 30) < tolerance, `Wrong duration for frame ${index}: ${duration}`);
+      if (key) lastKey = index;
+      assert.ok(lastKey >= 0 && index - lastKey < 16, 'Frames should be close to a keyframe for seeking');
+    });
+    const duration = await input.computeDuration();
+    assert.ok(Math.abs(duration - expectedFrames / 30) < tolerance, 'Export length must match the frame plan');
+    const metrics = await track.computeFrameRateMetrics({ targetPacketCount: expectedFrames });
+    assert.equal(metrics.frameRateIsConstant, true);
+    assert.equal(metrics.averageFrameRate, 30);
+    return { timestamps: frames.map(frame => frame.time), duration };
+  } finally {
+    input.dispose();
+  }
+}
 
 async function checkSeeking(page) {
   const recording = await page.evaluate(async () => {
@@ -72,20 +103,6 @@ async function checkSeeking(page) {
   const outputPath = join(output, `seek-test-${result.width}x${result.height}.${extension}`);
   const outputBuffer = Buffer.from(recording.data, 'base64');
   writeFileSync(outputPath, outputBuffer);
-  const media = await import('../vendor/mediabunny/mediabunny.min.mjs');
-  const format = extension === 'mp4' ? media.MP4 : media.WEBM;
-  const input = new media.Input({ source: new media.BlobSource(new Blob([outputBuffer])), formats: [format] });
-  try {
-    const track = await input.getPrimaryVideoTrack();
-    const metrics = await track.computeFrameRateMetrics({ targetPacketCount: 4000 });
-    assert.equal(metrics.frameRateIsConstant, true);
-    assert.equal(metrics.minFrameRate, 30);
-    assert.equal(metrics.maxFrameRate, 30);
-    assert.equal(metrics.averageFrameRate, 30);
-    assert.equal(metrics.bestGuessFrameRate, 30);
-  } finally {
-    input.dispose();
-  }
   assert.ok(result.frames >= 5, 'Need reference frames from continuous playback');
   console.log('Seek comparisons:', JSON.stringify(result.differences));
   for (const difference of result.differences) {
@@ -94,7 +111,8 @@ async function checkSeeking(page) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-swiftshader'] });
+  const browser = await chromium.launch({ channel: 'chrome', headless: true,
+    args: ['--enable-unsafe-swiftshader', '--disable-accelerated-video-encode'] });
   try {
     const context = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: true,
       viewport: { width: 1280, height: 800 } });
@@ -116,7 +134,8 @@ async function checkSeeking(page) {
             index: animationIndex, playing: isAnimating, width: renderer.domElement.width, height: renderer.domElement.height }),
           phase: () => ({ recording: Boolean(videoController.testRecording), polar: controls.getPolarAngle(), progress: animationIndex / totalIndices }),
           exportState: () => videoController.testRecording && ({ frameIndex: videoController.testRecording.frameIndex,
-            totalFrames: videoController.testRecording.totalFrames, paused: videoController.testRecording.paused, layout: videoController.testRecording.layout,
+            totalFrames: videoController.testRecording.totalFrames, paused: videoController.testRecording.paused,
+            encoding: videoController.testRecording.encoding, layout: videoController.testRecording.layout,
             framePlan: videoController.testRecording.framePlan }),
           framePlan: () => videoController.getFramePlan(),
           stops: () => timelineStops.length,
@@ -166,11 +185,12 @@ async function checkSeeking(page) {
     await page.selectOption('#videoCamera', 'spiral-top');
     await page.fill('#videoTransition', '2');
     const expectedPlan = await page.evaluate(() => window.exportTest.framePlan());
+    const hundredths = Math.round(expectedPlan.totalFrames * 100 / 30);
     assert.equal(await page.locator('#videoDurationEstimate').textContent(),
-      `${Math.floor(Math.round(expectedPlan.totalFrames / 30) / 60)}:${String(Math.round(expectedPlan.totalFrames / 30) % 60).padStart(2, '0')}`);
+      `${Math.floor(hundredths / 6000)}:${((hundredths % 6000) / 100).toFixed(2).padStart(5, '0')}`);
     await page.screenshot({ path: join(output, 'desktop-settings.png') });
     const before = await page.evaluate(() => window.exportTest.snapshot());
-    const firstDownload = page.waitForEvent('download');
+    const firstDownload = page.waitForEvent('download', { timeout: 120_000 });
     await page.click('#videoExportBtn');
     await page.waitForFunction(() => window.exportTest.phase().recording);
     const exportState = await page.evaluate(() => window.exportTest.exportState());
@@ -191,7 +211,9 @@ async function checkSeeking(page) {
     assert.equal((await page.evaluate(() => window.exportTest.phase())).progress, 1);
     await page.waitForFunction(() => document.querySelector('#videoExportStatus').textContent === 'Download started.');
     assert.equal(await page.locator('#exportSectionStatus').textContent(), '');
-    assert.match((await firstDownload).suggestedFilename(), /^climate-spiral-.*\.(mp4|webm)$/);
+    const firstFile = await firstDownload;
+    assert.match(firstFile.suggestedFilename(), /^climate-spiral-.*\.(mp4|webm)$/);
+    const firstTimeline = await checkTimeline(firstFile, expectedPlan.totalFrames);
     assert.equal(await page.locator('#videoDownload').isVisible(), false);
     const after = await page.evaluate(() => window.exportTest.snapshot());
     assert.deepEqual(after, before);
@@ -239,17 +261,32 @@ async function checkSeeking(page) {
     console.log('Decoded video:', video.width, video.height, video.duration, 'seconds; lit pixels:', video.frames.map(frame => frame.lit));
     await checkSeeking(page);
 
+    const devtools = await context.newCDPSession(page);
+    await devtools.send('Emulation.setCPUThrottlingRate', { rate: 3 });
+    try {
+      const repeatDownload = page.waitForEvent('download', { timeout: 120_000 });
+      await page.click('#videoExportBtn');
+      await page.waitForFunction(() => window.exportTest.exportState()?.frameIndex >= 10);
+      await page.evaluate(() => window.exportTest.setExportPaused(true));
+      await page.waitForFunction(() => !window.exportTest.exportState()?.encoding);
+      const pausedFrame = (await page.evaluate(() => window.exportTest.exportState())).frameIndex;
+      assert.equal((await page.evaluate(() => window.exportTest.exportState())).paused, true);
+      assert.match(await page.locator('#videoExportStatus').textContent(), /Paused at/);
+      assert.equal(await page.locator('#exportSectionStatus').textContent(), 'Paused');
+      await page.waitForTimeout(500);
+      assert.equal((await page.evaluate(() => window.exportTest.exportState())).frameIndex, pausedFrame);
+      await page.evaluate(() => window.exportTest.setExportPaused(false));
+      const repeatTimeline = await checkTimeline(await repeatDownload, expectedPlan.totalFrames);
+      assert.deepEqual(repeatTimeline, firstTimeline, 'Render speed and a pause must not change the file timeline');
+      assert.deepEqual(await page.evaluate(() => window.exportTest.snapshot()), before);
+      console.log(`Both exports contain the same ${expectedPlan.totalFrames} frames over ${repeatTimeline.duration.toFixed(3)} seconds.`);
+    } finally {
+      await devtools.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+      await devtools.detach();
+    }
+
     await page.click('#videoExportBtn');
-    await page.waitForFunction(() => window.exportTest.exportState().frameIndex >= 10);
-    await page.evaluate(() => window.exportTest.setExportPaused(true));
-    const pausedFrame = (await page.evaluate(() => window.exportTest.exportState())).frameIndex;
-    assert.equal((await page.evaluate(() => window.exportTest.exportState())).paused, true);
-    assert.match(await page.locator('#videoExportStatus').textContent(), /Paused at/);
-    assert.equal(await page.locator('#exportSectionStatus').textContent(), 'Paused');
-    await page.waitForTimeout(500);
-    assert.equal((await page.evaluate(() => window.exportTest.exportState())).frameIndex, pausedFrame);
-    await page.evaluate(() => window.exportTest.setExportPaused(false));
-    await page.waitForFunction(frame => window.exportTest.exportState().frameIndex > frame, pausedFrame);
+    await page.waitForFunction(() => window.exportTest.exportState()?.frameIndex >= 2);
     await page.click('#videoExportBtn');
     assert.equal(await page.locator('#videoExportStatus').textContent(), 'Export cancelled.');
     assert.equal(await page.locator('#exportSectionStatus').textContent(), '', 'A previous download must not leave a Ready badge');

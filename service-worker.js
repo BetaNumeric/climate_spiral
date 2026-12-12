@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "climate-spiral-";
-const CACHE_NAME = `${CACHE_PREFIX}v115`;
+const CACHE_NAME = `${CACHE_PREFIX}v124`;
 const REMOTE_CACHE_ORIGINS = new Set(["https://cdn.jsdelivr.net"]);
 const DATA_ASSETS = [
   "./data/GLB.Ts+dSST.txt",
@@ -61,9 +61,10 @@ const CORE_ASSETS = [
 
 const OPTIONAL_ASSETS = [
   "./manifest.json",
-  "./video-mux.mjs",
+  "./video-encoder.mjs",
   "./vendor/mediabunny/mediabunny.min.mjs",
   "./data/country-temperature/catalog.json",
+  "./data/country-temperature/berkeley-earth/catalog.json",
   ...DATA_ASSETS,
   "./icons/icon_32.png",
   "./icons/icon_192.png",
