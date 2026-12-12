@@ -85,6 +85,7 @@ async function openFrame(page, url, key, full = false) {
             await useLocalThree(context);
             await context.route('https://fonts.googleapis.com/**', route => route.fulfill({ contentType: 'text/css', body: '' }));
             await context.addInitScript(() => {
+                Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
                 Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
                     async writeText(code) {
                         if (window.blockCopy) throw new DOMException('Denied', 'NotAllowedError');
@@ -107,6 +108,18 @@ async function openFrame(page, url, key, full = false) {
                 await page.locator('#cameraViewSelect').selectOption('front', { force: true });
                 await page.waitForFunction(() => embedTest.state().view === 'front');
                 await page.locator('#exportSettings > summary').click();
+                await page.locator('#shareDatasetBtn').click();
+                await page.waitForFunction(() => window.copied?.endsWith('?dataset=sealevel'));
+                assert.equal(page.url(), index.href);
+                const shared = await context.newPage();
+                await shared.goto(await page.evaluate(() => window.copied));
+                await shared.waitForFunction(() => window.embedTest?.ready('sealevel'));
+                const sharedState = await shared.evaluate(() => embedTest.state());
+                assert.equal(sharedState.layout, 0);
+                assert.equal(sharedState.view, 'top');
+                assert.equal(sharedState.color, 'value');
+                assert(await shared.locator('#settingsBtn').isVisible());
+                await shared.close();
                 await page.locator('#embedSettings > summary').click();
                 const editor = page.locator('#embedCode');
                 await page.waitForFunction(() => document.getElementById('embedCode').value.includes('width="640"'));
@@ -145,6 +158,20 @@ async function openFrame(page, url, key, full = false) {
                 await page.getByRole('button', { name: 'Germany (country average)' }).click();
                 await page.waitForFunction(() => embedTest.ready('local'));
                 await page.locator('label').filter({ has: page.locator('input[name="localTemperatureDisplay"][value="temperature"]') }).click();
+                await page.locator('#shareDatasetBtn').click();
+                const shareField = page.locator('#shareDatasetUrl');
+                await shareField.waitFor();
+                const shareUrl = new URL(await shareField.inputValue());
+                assert.deepEqual(Object.fromEntries(shareUrl.searchParams), {
+                    dataset: 'local', country: 'DE', countrySource: 'berkeley-earth'
+                });
+                const sharedCountry = await context.newPage();
+                await sharedCountry.goto(shareUrl.href);
+                await sharedCountry.waitForFunction(() => window.embedTest?.ready('local'));
+                assert.match(await sharedCountry.locator('#sourceLink').textContent(), /Berkeley Earth BEST-HR/);
+                assert.equal((await sharedCountry.evaluate(() => embedTest.state())).color, 'annual');
+                assert(await sharedCountry.locator('input[name="localTemperatureDisplay"][value="anomaly"]').isChecked());
+                await sharedCountry.close();
                 await page.getByRole('button', { name: 'Update Code' }).click();
                 fixture = await editor.inputValue();
                 assert.match(fixture, /country=DE/);
@@ -249,6 +276,18 @@ async function openFrame(page, url, key, full = false) {
                 assert(!await stationFrame.locator('#playBtn .pause-bar').first().isVisible());
                 await stationFrame.getByRole('button', { name: 'Play animation' }).tap();
                 assert(await stationFrame.locator('#playBtn .pause-bar').first().isVisible());
+
+                await page.goto(new URL('?dataset=local&station=AJ000037985', root).href);
+                await page.waitForFunction(() => window.embedTest?.ready('local'));
+                assert.match(await page.locator('#sourceLink').textContent(), /NOAA/);
+                await page.evaluate(() => {
+                    Object.defineProperty(navigator, 'share', { configurable: true,
+                        value: async data => { window.shared = data; } });
+                });
+                await page.locator('#settingsBtn').tap();
+                await page.locator('#exportSettings > summary').tap();
+                await page.locator('#shareDatasetBtn').tap();
+                await page.waitForFunction(() => window.shared?.url === location.href);
             }
             assert.deepEqual(errors, []);
             await context.close();

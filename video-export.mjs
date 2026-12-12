@@ -17,38 +17,45 @@ export const DEFAULT_VIDEO_CAMERA_PATH = {
   ],
 };
 
-export function getVideoLayout(width, height, includeLegend = false) {
-  const fullFrame = { x: 0, y: 0, width, height };
-  if (!includeLegend) return { scene: fullFrame, legend: null, placement: 'none' };
+export function getVideoLayout(width, height, includeLegend = false, includeTitle = false) {
+  const shortEdge = Math.min(width, height);
+  const padding = Math.max(12, Math.round(shortEdge * 0.035));
+  const top = includeTitle ? Math.round(shortEdge * 0.09) : 0;
+  const title = includeTitle ? { x: padding, y: 0, width: width - 2 * padding, height: top } : null;
+  const contentHeight = height - top;
+  if (!includeLegend) return { title, scene: { x: 0, y: top, width, height: contentHeight }, legend: null, placement: 'none' };
 
-  const padding = Math.max(12, Math.round(Math.min(width, height) * 0.035));
   if (width > height) {
     return {
+      title,
       scene: {
         x: Math.round(width * 0.03),
-        y: 0,
+        y: top,
         width: Math.round(width * 0.55),
-        height,
+        height: contentHeight,
       },
       legend: {
         x: Math.round(width * 0.59),
-        y: Math.round(height * 0.34),
+        y: top + Math.round(contentHeight * 0.34),
         width: Math.round(width * 0.29),
-        height: Math.round(height * 0.32),
+        height: Math.round(contentHeight * 0.32),
       },
       placement: 'side',
     };
   }
 
-  const sceneHeight = Math.round(height * 0.74);
-  const legendY = Math.round(height * 0.76);
+  const portrait = height > width;
+  const legendHeight = Math.round((portrait ? shortEdge * 0.19 : contentHeight * 0.15));
+  const legendY = portrait ? height - padding - legendHeight : top + Math.round(contentHeight * 0.76);
+  const sceneHeight = portrait ? legendY - top - Math.round(shortEdge * 0.015) : Math.round(contentHeight * 0.74);
   return {
-    scene: { x: 0, y: 0, width, height: sceneHeight },
+    title,
+    scene: { x: 0, y: top, width, height: sceneHeight },
     legend: {
       x: padding,
       y: legendY,
       width: width - 2 * padding,
-      height: Math.min(Math.round(height * 0.15), height - legendY - padding),
+      height: Math.min(legendHeight, height - legendY - padding),
     },
     placement: 'below',
   };

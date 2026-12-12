@@ -346,6 +346,13 @@
                                 <input id="videoTransition" class="video-number" type="number" min="0.5" max="10" step="0.5" value="2" inputmode="decimal">
                             </div>
                             <div class="setting-row">
+                                <label for="videoTitleToggle">Include dataset title</label>
+                                <span class="switch">
+                                    <input type="checkbox" id="videoTitleToggle">
+                                    <span class="slider-switch"></span>
+                                </span>
+                            </div>
+                            <div class="setting-row">
                                 <label for="videoLegendToggle">Include legend</label>
                                 <span class="switch">
                                     <input type="checkbox" id="videoLegendToggle" checked>
@@ -369,6 +376,12 @@
                     <progress id="videoExportProgress" max="100" value="0" aria-label="Video export progress" hidden></progress>
                     <p id="videoExportStatus" role="status" aria-live="polite"></p>
                     <a id="videoDownload" hidden></a>
+                    <div class="setting-row">
+                        <span>Dataset link</span>
+                        <button id="shareDatasetBtn" class="upload-label" type="button">Share</button>
+                    </div>
+                    <textarea id="shareDatasetUrl" aria-label="Dataset link" rows="2" readonly hidden></textarea>
+                    <p id="shareDatasetStatus" role="status"></p>
                     <details id="embedSettings" class="settings-section">
                         <summary>Embed</summary>
                         <div class="settings-section-content">
@@ -541,7 +554,8 @@
         import { createDatasetLoader } from './dataset-loader.mjs';
         import { setupDatasetPicker } from './dataset-picker.mjs';
         import { setupAutoHideControls } from './auto-hide-controls.mjs';
-        import { buildEmbedCode, fetchEmbedLocation, getEmbedLocationName, readEmbedConfig } from './embed-config.mjs';
+        import { buildEmbedCode, buildShareUrl, fetchEmbedLocation, getEmbedLocationName, readEmbedConfig,
+            readSharedDataset } from './embed-config.mjs';
         import { getDatasetDisplay, formatDatasetValue,
             formatReferenceValue, getLegendPercent } from './dataset-display.mjs';
         import { localTemperatureRange, localLocationKey } from './local-temperature-data.mjs';
@@ -578,9 +592,11 @@
         const MONTHS_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
         const DEFAULT_ORTHOGRAPHIC_DISTANCE = 200;
         const embed = readEmbedConfig(window.location.search);
+        const sharedDataset = embed ? null : readSharedDataset(window.location.search);
+        const startupLocal = embed?.local ?? sharedDataset?.local;
         const compactEmbed = embed?.mode === 'spiral';
         const embedViewport = compactEmbed ? document.getElementById('embedViewport') : null;
-        let embedStartup = Boolean(embed);
+        let startupPending = Boolean(embed || startupLocal);
 
 
         // --- State ---
@@ -612,7 +628,7 @@
         
         let dirLight;
 
-        let currentDatasetKey = embed?.dataset ?? "temperature";
+        let currentDatasetKey = embed?.dataset ?? sharedDataset?.dataset ?? "temperature";
         let generatedGeometryData = null;
         let seasonalColorModel = null;
         let pointsPerObservation = 1;
@@ -668,7 +684,7 @@
                         datasetPlaybackState.local = { seriesKey };
                     }
                     localSnapshot = input;
-                    if (embedStartup && embed?.local && source === 'Published Snapshot') {
+                    if (startupPending && startupLocal && source === 'Published Snapshot') {
                         localControls?.showPublishedLocation(input);
                         if (compactEmbed) updateEmbedCredit(input);
                         renderer.domElement.setAttribute('aria-label', (getEmbedLocationName(input) ?? 'Local Temperature') + ' climate visualization');
@@ -690,7 +706,7 @@
         });
 
         const preventNativeInteraction = (event) => {
-            if (event.target.closest?.('#localSearch, #embedCode')) return;
+            if (event.target.closest?.('#localSearch, #embedCode, #shareDatasetUrl')) return;
             event.preventDefault();
         };
         document.addEventListener('contextmenu', preventNativeInteraction);
@@ -700,10 +716,11 @@
 
         // --- Initialization ---
         if (embed) setupEmbedMode();
+        else if (startupLocal) document.getElementById('colorMode').value = localColorMode;
         init();
         
         clearDataVisualization();
-        datasetLoader.loadBundled(embed?.local ? { loadLocalSnapshot: signal => fetchEmbedLocation(embed.local, signal) } : undefined);
+        datasetLoader.loadBundled(startupLocal ? { loadLocalSnapshot: signal => fetchEmbedLocation(startupLocal, signal) } : undefined);
 
         function init() {
             scene = new THREE.Scene();
@@ -784,6 +801,7 @@
             cameraController.setupGestures();
             videoController = createVideoController({
                 THREE, renderer, cameraController, fontFamily: FONT_FAMILY,
+                getDatasetTitle: () => getActiveDataset().title,
                 getSceneState: () => ({ activeCamera, controls, spiralMesh, timelineStops,
                     observationsPerFrame: getPlaybackRate(), cadence: getActiveDataset().cadence,
                     layoutMix, animationIndex, isAnimating, totalIndices, currentDatasetKey, startYear, endYear,
@@ -1149,12 +1167,14 @@
         }
 
         function restoreOrStartDatasetPlayback() {
-            if (embedStartup) {
-                embedStartup = false;
-                cameraController.setView(embed.view, { duration: 0 });
-                if (embed.play) resetAnimation();
-                else setPlaybackPosition(totalIndices);
-                return;
+            if (startupPending) {
+                startupPending = false;
+                if (embed) {
+                    cameraController.setView(embed.view, { duration: 0 });
+                    if (embed.play) resetAnimation();
+                    else setPlaybackPosition(totalIndices);
+                    return;
+                }
             }
             const state = datasetPlaybackState[currentDatasetKey];
             if (!state.position) {
@@ -1216,6 +1236,60 @@
             source.href = dataset.sourceHref;
         }
 
+        function getPublicDatasetReference(action) {
+            const source = datasetLoader.current?.source;
+            if (source === 'User File' || source?.startsWith('Imported ')) {
+                throw new Error('Choose a published dataset to ' + action + '.');
+            }
+            return {
+                dataset: currentDatasetKey,
+                country: localSnapshot?.country?.code,
+                countrySource: localSnapshot?.source === BERKELEY_COUNTRY_SOURCE ? BERKELEY_COUNTRY_ID : undefined,
+                station: localSnapshot?.station?.id
+            };
+        }
+
+        function setupDatasetShare() {
+            const status = document.getElementById('shareDatasetStatus');
+            const field = document.getElementById('shareDatasetUrl');
+            const clear = () => {
+                field.hidden = true;
+                field.value = '';
+                status.textContent = '';
+            };
+            document.getElementById('settingsBtn').addEventListener('click', clear);
+            document.getElementById('exportSettings').addEventListener('toggle', clear);
+            document.getElementById('shareDatasetBtn').addEventListener('click', async () => {
+                if (videoController.isBusy) return;
+                clear();
+                let url;
+                try {
+                    url = buildShareUrl(location.href, getPublicDatasetReference('share'));
+                } catch (error) {
+                    status.textContent = error.message;
+                    return;
+                }
+                if (navigator.share) {
+                    try {
+                        await navigator.share({ title: document.getElementById('datasetTitle').textContent + ' | Climate Spiral', url });
+                        return;
+                    } catch (error) {
+                        if (error.name === 'AbortError') return;
+                    }
+                }
+                try {
+                    await navigator.clipboard.writeText(url);
+                    status.textContent = 'Dataset link copied.';
+                } catch {
+                    field.value = url;
+                    field.hidden = false;
+                    field.focus();
+                    field.select();
+                    status.textContent = 'Select and copy the dataset link.';
+                }
+            });
+        }
+
         function setupEmbedExport() {
             const panel = document.getElementById('embedSettings');
             const mode = document.getElementById('embedMode');
@@ -1228,16 +1302,9 @@
             function refreshCode(reset = false) {
                 if (!reset && codeField.value !== generatedCode) return true;
                 try {
-                    const source = datasetLoader.current?.source;
-                    if (source === 'User File' || source?.startsWith('Imported ')) {
-                        throw new Error('Choose a published dataset to embed.');
-                    }
                     generatedCode = buildEmbedCode(location.href, {
+                        ...getPublicDatasetReference('embed'),
                         mode: mode.value,
-                        dataset: currentDatasetKey,
-                        country: localSnapshot?.country?.code,
-                        countrySource: localSnapshot?.source === BERKELEY_COUNTRY_SOURCE ? BERKELEY_COUNTRY_ID : undefined,
-                        station: localSnapshot?.station?.id,
                         display: getLocalTemperatureMode(),
                         locationName: localSnapshot && getEmbedLocationName(localSnapshot),
                         width: document.getElementById('embedWidth').valueAsNumber,
@@ -1625,18 +1692,18 @@
         }
 
         function setupUI() {
-            const cancelEmbedStartup = () => {
-                if (!embedStartup) return;
-                embedStartup = false;
+            const cancelPendingStartup = () => {
+                if (!startupPending) return;
+                startupPending = false;
                 datasetLoader.cancel();
             };
             if (!compactEmbed) localControls = setupLocalTemperature({
                 useBerkeley: new URLSearchParams(location.search).get('countrySource') !== 'cru',
                 isActive: () => currentDatasetKey === 'local' && !videoController.isBusy,
-                onLoadStart: cancelEmbedStartup,
+                onLoadStart: cancelPendingStartup,
                 onClear: () => {
                     if (currentDatasetKey !== 'local') return;
-                    cancelEmbedStartup();
+                    cancelPendingStartup();
                     clearDataVisualization();
                     applyDatasetUI();
                 },
@@ -1830,7 +1897,7 @@
                     return;
                 }
                 saveCurrentDatasetPlaybackState();
-                cancelEmbedStartup();
+                cancelPendingStartup();
                 localControls.cancel();
                 datasetLoader.cancel();
                 const colorMode = document.getElementById('colorMode');
@@ -1877,7 +1944,10 @@
             exportBtn.addEventListener('click', exportGLTF);
             document.getElementById('svgExportBtn').addEventListener('click', exportSVG);
             videoController.setupUI();
-            if (!compactEmbed) setupEmbedExport();
+            if (!compactEmbed) {
+                setupEmbedExport();
+                setupDatasetShare();
+            }
 
             const timelineContainerEl = document.getElementById('timelineContainer');
             const controlGroups = [transportGroup, buttonGroup];

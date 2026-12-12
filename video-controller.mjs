@@ -14,7 +14,7 @@ const VIDEO_VIEW_PRESETS = {
     'graph-right': { label: 'Unwrapped · Right', layout: 1, polar: Math.PI / 2, azimuth: Math.PI / 2 }
 };
 
-export function createVideoController({ THREE, renderer, cameraController, fontFamily, getSceneState,
+export function createVideoController({ THREE, renderer, cameraController, fontFamily, getDatasetTitle, getSceneState,
     getActiveColorDisplay, getFraming, getCurrentFitHalfHeight, finishLayoutTransition, cancelLocalLoad, setPlaybackPosition,
     toggleAnimation, setLayoutMix, advanceToObservation, requestFrame }) {
     let videoExport = null;
@@ -249,6 +249,18 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
             : session.encoder ? `Rendering ${percent}%` : 'Preparing video...');
     }
 
+    function drawVideoTitle(session) {
+        const { context, layout: { title }, datasetTitle } = session;
+        if (!title) return;
+        context.save();
+        context.font = `600 ${title.height * 0.46}px ${fontFamily}`;
+        context.fillStyle = '#ffffff';
+        context.textAlign = 'center';
+        context.textBaseline = 'middle';
+        context.fillText(datasetTitle, title.x + title.width / 2, title.y + title.height * 0.58, title.width);
+        context.restore();
+    }
+
     function drawVideoLegend(session) {
         const { currentDatasetKey, localSnapshot, localTemperatureMode } = getSceneState();
         const rect = session.layout.legend;
@@ -263,10 +275,18 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
         const value = valueElement.textContent;
         let headlineSize = Math.max(11 * pixelScale, Math.min(46 * pixelScale, rect.width / 14, rect.height * 0.22));
         const headlineGap = Math.max(8 * pixelScale, rect.width * 0.04);
+        const barHeight = Math.max(6 * pixelScale, Math.min(18 * pixelScale, rect.height * 0.075));
+        const caption = document.getElementById('legendCaption').textContent;
+        const hasCredit = ['local', 'oceanph', 'era5', 'era5daily'].includes(currentDatasetKey);
 
         context.save();
+        if (session.canvas.height > session.canvas.width) {
+            // Align the bottommost line even when there is no caption or credit.
+            const lastLine = hasCredit ? 0.94 : caption ? 0.83 : 0.63 + barHeight / rect.height;
+            context.translate(0, rect.height * (0.94 - lastLine));
+        }
         context.textBaseline = 'alphabetic';
-        if (currentDatasetKey === 'local' && localSnapshot) {
+        if (currentDatasetKey === 'local' && localSnapshot && !session.layout.title) {
             context.font = `500 ${Math.min(22 * pixelScale, rect.height * 0.09)}px ${fontFamily}`;
             context.fillStyle = '#bbbbbb';
             context.textAlign = 'left';
@@ -288,7 +308,6 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
         context.fillText(value, rect.x + rect.width, headlineY);
 
         const barY = rect.y + rect.height * 0.47;
-        const barHeight = Math.max(6 * pixelScale, Math.min(18 * pixelScale, rect.height * 0.075));
         const gradient = context.createLinearGradient(rect.x, 0, rect.x + rect.width, 0);
         getActiveColorDisplay().legendStops.forEach(([position, color]) => gradient.addColorStop(position, color));
         context.fillStyle = gradient;
@@ -320,7 +339,6 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
             context.textAlign = index === 0 ? 'left' : index === labels.length - 1 ? 'right' : 'center';
             context.fillText(label, rect.x + rect.width * fraction, labelY);
         });
-        const caption = document.getElementById('legendCaption').textContent;
         if (caption) {
             context.font = `400 ${Math.min(18 * pixelScale, rect.height * 0.08)}px ${fontFamily}`;
             context.fillStyle = '#aaaaaa';
@@ -356,7 +374,7 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
         }
 
         const { activeCamera, controls, spiralMesh, spiralHeight, animationIndex, isAnimating, totalIndices,
-            currentDatasetKey, startYear, endYear } = getSceneState();
+            currentDatasetKey, localSnapshot, startYear, endYear } = getSceneState();
         const status = document.getElementById('videoExportStatus');
         let dimensions;
         let cameraPath;
@@ -388,8 +406,9 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
             const canvas = document.createElement('canvas');
             const source = renderer.domElement;
             [canvas.width, canvas.height] = dimensions;
+            const includeTitle = document.getElementById('videoTitleToggle').checked;
             const layout = getVideoLayout(
-                canvas.width, canvas.height, document.getElementById('videoLegendToggle').checked
+                canvas.width, canvas.height, document.getElementById('videoLegendToggle').checked, includeTitle
             );
             const context = canvas.getContext('2d', { alpha: false });
             if (!context) throw new Error('Could not create an export canvas.');
@@ -397,6 +416,9 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
                 canvas, context, encoder: null,
                 abortController: new AbortController(),
                 layout,
+                datasetTitle: includeTitle
+                    ? getDatasetTitle() + (localSnapshot ? ' - ' + localSnapshot.location.name.replaceAll('_', ' ') : '')
+                    : '',
                 cameraPath,
                 savedLayoutMix: getSceneState().layoutMix,
                 framePlan,
@@ -553,6 +575,7 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
             session.context.globalCompositeOperation = 'source-over';
             const scene = session.layout.scene;
             session.context.drawImage(renderer.domElement, scene.x, scene.y, scene.width, scene.height);
+            drawVideoTitle(session);
             drawVideoLegend(session);
             await session.encoder.addFrame(session.frameIndex);
             if (videoExport !== session) return;

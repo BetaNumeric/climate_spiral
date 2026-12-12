@@ -1,14 +1,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildEmbedCode, getEmbedLocationName, readEmbedConfig } from '../embed-config.mjs';
+import { buildEmbedCode, buildShareUrl, getEmbedLocationName, readEmbedConfig, readSharedDataset } from '../embed-config.mjs';
 
-test('only explicit embed links alter viewer startup', () => {
+test('only explicit embed links enable embed mode', () => {
     assert.equal(readEmbedConfig('?dataset=ocean&controls=0'), null);
     assert.equal(readEmbedConfig('?embed=0&dataset=ocean'), null);
     assert.deepEqual(readEmbedConfig('?embed=1'), {
         mode: 'spiral', dataset: 'temperature', layout: 'spiral', view: 'top', color: 'value',
         lineColor: '#d7e3ea', background: '#050505', play: false, controls: true, annotations: true
     });
+});
+
+test('share links retain the dataset variant without preserving view settings or the current URL query', () => {
+    const url = buildShareUrl('https://example.test/spiral/index.html?embed=1&play=0#settings', {
+        dataset: 'temperaturesouth', layout: 'graph', view: 'front', play: false
+    });
+    assert.equal(url, 'https://example.test/spiral/?dataset=temperaturesouth');
+    assert.deepEqual(readSharedDataset(new URL(url).search), { dataset: 'temperaturesouth' });
+    assert.equal(readEmbedConfig(new URL(url).search), null);
+    assert.equal(readSharedDataset('?dataset=missing'), null);
+});
+
+test('local share links carry public references only', () => {
+    for (const reference of [{ country: 'FR', countrySource: 'berkeley-earth' }, { country: 'DE' }, { station: 'AJ000037985' }]) {
+        const url = new URL(buildShareUrl('https://example.test/', {
+            dataset: 'local', ...reference, latitude: 50, longitude: 8, display: 'temperature', color: 'single'
+        }));
+        assert.deepEqual(Object.fromEntries(url.searchParams), { dataset: 'local', ...reference });
+        assert.deepEqual(readSharedDataset(url.search), { dataset: 'local', local: reference });
+    }
+    for (const search of ['?dataset=local', '?dataset=local&lat=3&lon=5',
+        '?dataset=local&country=DE&station=AJ000037985', '?dataset=local&station=..%2Finvalid']) {
+        assert.equal(readSharedDataset(search), null);
+    }
+    assert.throws(() => buildShareUrl('https://example.test/', { dataset: 'local', latitude: 5, longitude: 6 }), /public dataset/);
 });
 
 test('an embed accepts bundled variants and validated background and display options', () => {

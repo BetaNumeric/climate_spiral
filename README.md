@@ -74,11 +74,13 @@ Open **Export** to download a `.glb` model, a `.svg` 2D spiral, or a video. SVG 
 
 Video is rendered frame by frame in your browser and downloads automatically. Rendering speed does not affect the 30 fps playback. The **Months per frame** control in **View** sets playback and export speed; the default is seven monthly observations per frame. The Export section shows the planned playback duration. Video export requires a browser with WebCodecs video encoding.
 
-Advanced video settings offer Full HD landscape, portrait, square, current-window, and custom resolutions, plus an optional legend. You can build a camera path from top, front, and right views of either layout, insert timed pauses, and preview the path before exporting. The browser pauses an export while its tab is hidden and resumes when you return. High resolutions need more GPU and encoding resources; keep the window size unchanged during export.
+Advanced video settings offer Full HD landscape, portrait, square, current-window, and custom resolutions, plus an optional dataset title and legend. The legend sits at the bottom of portrait videos. You can build a camera path from top, front, and right views of either layout, insert timed pauses, and preview the path before exporting. The browser pauses an export while its tab is hidden and resumes when you return. High resolutions need more GPU and encoding resources; keep the window size unchanged during export.
 
 The default path draws in Spiral Top, pauses for one second, moves to Spiral Front over two seconds, and pauses again. All camera steps remain editable.
 
 ## Embedding
+
+Use **Settings → Export → Share** to send a link to the selected dataset in the default viewer. Local Temperature links support published weather stations and country averages, but do not include private coordinates or imported files.
 
 On the hosted app, choose a public dataset and open **Settings → Export → Embed**. Set the size, background, controls, and annotations, then copy the generated iframe. The size sets the maximum width and aspect ratio, so the iframe still shrinks to fit narrower pages. The code updates automatically until you edit it. **Update Code** regenerates it from your settings without erasing your edits if generation fails. The embed uses the current dataset, layout, color mode, and closest camera preset.
 

@@ -14,15 +14,17 @@ export function getEmbeddableDataset(key) {
     return dataset?.localPath ? dataset : undefined;
 }
 
+function readLocalReference({ dataset, country, countrySource, station }) {
+    if (dataset !== 'local') return;
+    if (!station && /^[A-Z]{2}$/.test(country ?? '')) return { country,
+        ...(countrySource === BERKELEY_COUNTRY_ID && { countrySource: BERKELEY_COUNTRY_ID }) };
+    if (!country && /^[A-Z]{2}[A-Z0-9]{9}$/.test(station ?? '')) return { station };
+}
+
 function normalize(config) {
     const mode = config.mode === 'full' ? 'full' : 'spiral';
-    let local;
-    if (config.dataset === 'local') {
-        const display = config.display === 'temperature' ? 'temperature' : 'anomaly';
-        if (!config.station && /^[A-Z]{2}$/.test(config.country ?? '')) local = { country: config.country, display,
-            ...(config.countrySource === BERKELEY_COUNTRY_ID && { countrySource: BERKELEY_COUNTRY_ID }) };
-        if (!config.country && /^[A-Z]{2}[A-Z0-9]{9}$/.test(config.station ?? '')) local = { station: config.station, display };
-    }
+    const reference = readLocalReference(config);
+    const local = reference && { ...reference, display: config.display === 'temperature' ? 'temperature' : 'anomaly' };
     const dataset = local ? getDatasetByKey('local') : getEmbeddableDataset(config.dataset) ?? getDatasetByKey('temperature');
     let color = COLOR_MODES.has(config.color) ? config.color : 'value';
     if (dataset.cadence === 'daily' && (color === 'seasonal' || color === 'annual')) color = 'value';
@@ -39,6 +41,25 @@ function normalize(config) {
         controls: mode === 'full' || config.controls !== false,
         annotations: config.annotations !== false
     };
+}
+
+export function readSharedDataset(search) {
+    const params = new URLSearchParams(search);
+    const dataset = params.get('dataset');
+    if (getEmbeddableDataset(dataset)) return { dataset };
+    const local = readLocalReference({ dataset, country: params.get('country'),
+        countrySource: params.get('countrySource'), station: params.get('station') });
+    return local ? { dataset, local } : null;
+}
+
+export function buildShareUrl(pageUrl, options) {
+    const local = readLocalReference(options);
+    if (!local && !getEmbeddableDataset(options.dataset)) {
+        throw new Error('Choose a public dataset, weather station, or country average to share.');
+    }
+    const url = new URL('./', pageUrl);
+    url.search = new URLSearchParams({ dataset: options.dataset, ...local }).toString();
+    return url.href;
 }
 
 export function readEmbedConfig(search) {

@@ -8,6 +8,7 @@ import { configureReadmeVideo } from './configure-readme-video.mjs';
 import { selectBrowserDataset } from './browser-dataset.mjs';
 import browserTestHooks from './browser-test-hooks.cjs';
 import { getDatasetByKey } from '../datasets.mjs';
+import { getVideoLayout } from '../video-export.mjs';
 
 const outputDirectory = 'readme-videos';
 const baseUrl = process.env.README_VIDEO_BASE_URL || 'http://127.0.0.1:8765';
@@ -39,7 +40,7 @@ async function checkDecodedFrame(page, cameraPath) {
     return video.duration;
   });
   const previewTime = cameraPath ? getReadmePreviewTime(duration, cameraPath) : null;
-  return page.evaluate(async previewTime => {
+  return page.evaluate(async ({ previewTime, scene }) => {
     const video = document.getElementById('readmeVideoFrameSource');
     const canvas = document.createElement('canvas');
     canvas.width = video.videoWidth;
@@ -67,13 +68,14 @@ async function checkDecodedFrame(page, cameraPath) {
         image.width = 1200;
         image.height = 630;
         const paint = image.getContext('2d', { alpha: false });
-        const scaledWidth = canvas.width * image.height / canvas.height;
-        paint.drawImage(canvas, (image.width - scaledWidth) / 2, 0, scaledWidth, image.height);
+        const scaledWidth = scene.width * image.height / scene.height;
+        paint.drawImage(canvas, scene.x, scene.y, scene.width, scene.height,
+          (image.width - scaledWidth) / 2, 0, scaledWidth, image.height);
         poster = image.toDataURL('image/jpeg', 0.93).split(',')[1];
       }
     }
     return { width: video.videoWidth, height: video.videoHeight, duration: video.duration, visiblePixels: results, poster };
-  }, previewTime);
+  }, { previewTime, scene: getVideoLayout(1920, 1080, true).scene });
 }
 
 async function renderDataset(browser, datasetKey, cameraPath) {
