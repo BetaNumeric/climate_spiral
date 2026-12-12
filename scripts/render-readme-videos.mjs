@@ -2,9 +2,11 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
-import { chooseSecondaryDataset, previousSecondaryDataset, chooseReadmeCameraPaths, readmeVideoBitrate } from './readme-video.mjs';
+import { chooseSecondaryDataset, previousSecondaryDataset, chooseReadmeCameraPaths, getReadmePreviewTime,
+  readmeVideoBitrate } from './readme-video.mjs';
 import { configureReadmeVideo } from './configure-readme-video.mjs';
 import { selectBrowserDataset } from './browser-dataset.mjs';
+import browserTestHooks from './browser-test-hooks.cjs';
 import { getDatasetByKey } from '../datasets.mjs';
 
 const outputDirectory = 'readme-videos';
@@ -13,29 +15,44 @@ const month = new Date().toISOString().slice(0, 7);
 const previous = previousSecondaryDataset(readFileSync('README.md', 'utf8'));
 const secondary = chooseSecondaryDataset(previous, process.env.README_VIDEO_DATASET || null);
 const cameraPaths = chooseReadmeCameraPaths();
-const monthsPerFrameOverride = process.env.README_VIDEO_MONTHS_PER_FRAME
-  ? Number(process.env.README_VIDEO_MONTHS_PER_FRAME) : null;
+const previewOnly = process.argv.includes('--preview-only');
+const monthsPerFrameOverride = process.env.README_VIDEO_MONTHS_PER_FRAME === undefined
+  ? (previewOnly ? 12 : null) : Number(process.env.README_VIDEO_MONTHS_PER_FRAME);
 if (monthsPerFrameOverride !== null
     && (!Number.isInteger(monthsPerFrameOverride) || monthsPerFrameOverride < 1 || monthsPerFrameOverride > 12)) {
   throw new Error('README_VIDEO_MONTHS_PER_FRAME must be an integer from 1 to 12.');
 }
 mkdirSync(outputDirectory, { recursive: true });
 
-async function checkDecodedFrame(page) {
-  return page.evaluate(async () => {
+async function checkDecodedFrame(page, cameraPath) {
+  const duration = await page.evaluate(async () => {
     const video = document.createElement('video');
+    video.id = 'readmeVideoFrameSource';
+    video.hidden = true;
     video.muted = true;
-    video.src = document.getElementById('videoDownload').href;
-    await new Promise((resolve, reject) => { video.onloadedmetadata = resolve; video.onerror = reject; });
+    document.body.append(video);
+    await new Promise((resolve, reject) => {
+      video.onloadedmetadata = resolve;
+      video.onerror = () => reject(new Error('Could not decode the exported video.'));
+      video.src = document.getElementById('videoDownload').href;
+    });
+    return video.duration;
+  });
+  const previewTime = cameraPath ? getReadmePreviewTime(duration, cameraPath) : null;
+  return page.evaluate(async previewTime => {
+    const video = document.getElementById('readmeVideoFrameSource');
     const canvas = document.createElement('canvas');
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     const context = canvas.getContext('2d', { willReadFrequently: true });
     const results = [];
-    for (const time of [Math.min(2, video.duration / 2), Math.max(0, video.duration - 0.3)]) {
+    let poster;
+    const times = [Math.min(2, video.duration / 2), Math.max(0, video.duration - 0.3)];
+    if (previewTime !== null) times.push(previewTime);
+    for (const time of new Set(times)) {
       await new Promise((resolve, reject) => {
         video.onseeked = () => setTimeout(resolve, 100);
-        video.onerror = reject;
+        video.onerror = () => reject(new Error('Could not seek in the exported video.'));
         video.currentTime = time;
       });
       context.drawImage(video, 0, 0);
@@ -45,9 +62,18 @@ async function checkDecodedFrame(page) {
         if (Math.max(pixels[index], pixels[index + 1], pixels[index + 2]) > 30) visiblePixels++;
       }
       results.push(visiblePixels);
+      if (time === previewTime) {
+        const image = document.createElement('canvas');
+        image.width = 1200;
+        image.height = 630;
+        const paint = image.getContext('2d', { alpha: false });
+        const scaledWidth = canvas.width * image.height / canvas.height;
+        paint.drawImage(canvas, (image.width - scaledWidth) / 2, 0, scaledWidth, image.height);
+        poster = image.toDataURL('image/jpeg', 0.93).split(',')[1];
+      }
     }
-    return { width: video.videoWidth, height: video.videoHeight, duration: video.duration, visiblePixels: results };
-  });
+    return { width: video.videoWidth, height: video.videoHeight, duration: video.duration, visiblePixels: results, poster };
+  }, previewTime);
 }
 
 async function renderDataset(browser, datasetKey, cameraPath) {
@@ -56,6 +82,7 @@ async function renderDataset(browser, datasetKey, cameraPath) {
     serviceWorkers: 'block',
     viewport: { width: 1280, height: 800 },
   });
+  await browserTestHooks.useLocalThree(context);
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -86,11 +113,17 @@ async function renderDataset(browser, datasetKey, cameraPath) {
     await page.click('#videoExportBtn');
     const download = await downloadPromise;
     await page.waitForFunction(() => document.getElementById('videoExportStatus').textContent === 'Download started.');
-    const preview = await checkDecodedFrame(page);
+    const { poster, ...preview } = await checkDecodedFrame(page, datasetKey === 'temperature' ? cameraPath : null);
     if (preview.width !== 1920 || preview.height !== 1080 || preview.duration < 2
         || preview.visiblePixels.some(count => count < 1000) || errors.length) {
       throw new Error(`Invalid ${datasetKey} render: ${JSON.stringify({ preview, errors })}`);
     }
+    if (datasetKey === 'temperature') {
+      if (!poster) throw new Error('The global temperature render did not produce a preview image.');
+      writeFileSync('social-preview.jpg', Buffer.from(poster, 'base64'));
+      console.log('Saved social-preview.jpg.');
+    }
+    if (previewOnly) return;
 
     const extension = download.suggestedFilename().split('.').at(-1);
     if (!['mp4', 'webm'].includes(extension)) throw new Error(`Unexpected video format: ${extension}`);
@@ -135,9 +168,11 @@ const browser = await chromium.launch({
   args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'],
 });
 try {
-  await renderDataset(browser, 'temperature', cameraPaths.top);
-  await renderDataset(browser, secondary.key, cameraPaths.bottom);
-  writeFileSync(join(outputDirectory, 'selection.json'), JSON.stringify({ month, secondary, cameraPaths }, null, 2) + '\n');
+  await renderDataset(browser, 'temperature', previewOnly ? { ...cameraPaths.top, steps: cameraPaths.top.steps.slice(0, 1) } : cameraPaths.top);
+  if (!previewOnly) {
+    await renderDataset(browser, secondary.key, cameraPaths.bottom);
+    writeFileSync(join(outputDirectory, 'selection.json'), JSON.stringify({ month, secondary, cameraPaths }, null, 2) + '\n');
+  }
 } finally {
   await browser.close();
 }

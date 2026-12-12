@@ -3,6 +3,7 @@ const { readFileSync, writeFileSync, mkdirSync } = require('node:fs');
 const { join } = require('node:path');
 const { tmpdir } = require('node:os');
 const { chromium } = require('playwright');
+const { useLocalThree } = require('./browser-test-hooks.cjs');
 const output = join(tmpdir(), 'climate-svg-export');
 const co2Colors = [[280, '#0000ff'], [330, '#ffffff'], [430, '#800080'], [380, '#ff0000']];
 mkdirSync(output, { recursive: true });
@@ -46,6 +47,7 @@ window.svgTest = {
       if (process.env.CLIMATE_SVG_VIEWPORT && name !== process.env.CLIMATE_SVG_VIEWPORT) continue;
       const context = await browser.newContext({ viewport, isMobile: name === 'mobile', hasTouch: name === 'mobile',
         serviceWorkers: 'block', acceptDownloads: true, reducedMotion: 'reduce' });
+      await useLocalThree(context);
       const page = await context.newPage(), errors = [];
       page.on('pageerror', error => errors.push(error.message));
       await page.route('**/index.html', async route => {
@@ -53,7 +55,7 @@ window.svgTest = {
         await route.fulfill({ response, body: (await response.text()).replace('// --- Configuration ---', hooks + '// --- Configuration ---') });
       });
       await page.route('**/data/co2_mm_mlo.txt', route => route.fulfill({ contentType: 'text/plain',
-        body: co2Colors.map(([ppm], index) => `2000 ${index + 1} 2000 ${ppm}`).join('\n') }));
+        body: co2Colors.map(([ppm], index) => `2000 ${index + 1} ${2000 + (index + 0.5) / 12} ${ppm}`).join('\n') }));
       await page.goto('http://127.0.0.1:8000/index.html');
       await page.waitForFunction(() => window.svgTest?.ready());
       await page.evaluate(() => svgTest.pause());
@@ -75,7 +77,7 @@ window.svgTest = {
             'SVG export must not move the ' + key);
         }
         assert.deepEqual({ ...after, camera: before.camera, target: before.target }, before, 'SVG export must not change the scene');
-        assert.equal(await page.locator('#svgExportStatus').textContent(), '');
+        assert.equal(await page.locator('#fileExportStatus').textContent(), '');
         const text = readFileSync(path, 'utf8');
         const checked = await page.evaluate(async text => {
           const xml = new DOMParser().parseFromString(text, 'image/svg+xml');

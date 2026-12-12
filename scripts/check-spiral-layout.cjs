@@ -12,7 +12,7 @@ const hooks = `
   window.layoutTest = {
     ready: () => Boolean(spiralMesh && timelineStops.length),
     state: () => ({ mix: layoutMix, moving: Boolean(layoutTransition), index: animationIndex, playing: isAnimating,
-      count: timelineStops.length, dataset: currentDatasetKey, mesh: spiralMesh?.uuid, bend: getLayoutBend() }),
+      count: timelineStops.length, dataset: currentDatasetKey, mesh: spiralMesh?.uuid, bend: layoutMix }),
     pause() { if (isAnimating) toggleAnimation(); },
     thickness(value) {
       const toggle = document.getElementById('tubeToggle'); toggle.checked = value !== 0;

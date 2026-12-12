@@ -28,6 +28,7 @@ export function setupLocalTemperature({ isActive, onData, onClear, onLoadStart =
     let generation = 0, controller = null, searchController = null, location = null;
     let locateController = null;
     let countryCode = null;
+    let embeddedCountry = null;
     let displayedCountrySource = 'cru';
     let mode = source.value;
     let sourceRestored = false;
@@ -184,19 +185,22 @@ export function setupLocalTemperature({ isActive, onData, onClear, onLoadStart =
             if (!country) throw new Error('No country average is available for this region. Choose another country.');
             let offline = result.offline, usedBerkeley = false, berkeleyUnavailable = false, option;
             const preferenceKey = 'country-source-choice:' + code;
+            const embedded = embeddedCountry?.code === code;
+            const requested = choice ?? (embedded ? embeddedCountry.source : undefined);
             if (useBerkeley) {
                 const berkeley = await countryCatalog(force, token, signal, BERKELEY_COUNTRY_SOURCE).catch(() => null);
                 if (!isCurrent(token)) return;
                 option = findBerkeleyOption(country, berkeley?.catalog);
-                const preferred = option?.optional ? choice ?? await cache.get(preferenceKey) : undefined;
+                const preferred = requested ?? (option?.optional ? await cache.get(preferenceKey) : undefined);
                 if (!isCurrent(token)) return;
-                if (option && (!option.optional || preferred === 'berkeley')) {
+                if (embedded && requested === 'berkeley' && !option) throw new Error('Berkeley Earth unavailable. Please retry.');
+                if (option && (preferred === 'berkeley' || (!option.optional && preferred !== 'cru'))) {
                     try {
                         const savedOnly = await loadCountryRecord(option.record, { source: BERKELEY_COUNTRY_SOURCE, force, token, signal });
                         usedBerkeley = true;
                         offline = berkeley.offline || savedOnly;
                     } catch (error) {
-                        if (signal.aborted) throw error;
+                        if (signal.aborted || embedded) throw error;
                         berkeleyUnavailable = true;
                     }
                 }
@@ -205,7 +209,8 @@ export function setupLocalTemperature({ isActive, onData, onClear, onLoadStart =
             if (!usedBerkeley) await loadCountryRecord(country, { force, token, signal });
             if (!isCurrent(token)) return;
             showCountryChoice(country, option);
-            if (option?.optional && choice !== undefined && !berkeleyUnavailable) await cache.set(preferenceKey, displayedCountrySource);
+            if (embedded) embeddedCountry.source = displayedCountrySource;
+            else if (option?.optional && choice !== undefined && !berkeleyUnavailable) await cache.set(preferenceKey, displayedCountrySource);
             await cache.set('last-country', code);
             if (!isCurrent(token)) return;
             controller = null;
@@ -470,6 +475,11 @@ export function setupLocalTemperature({ isActive, onData, onClear, onLoadStart =
         showPublishedLocation(snapshot) {
             location = snapshot.location;
             countryCode = snapshot.country?.code ?? null;
+            if (countryCode) {
+                displayedCountrySource = snapshot.source === BERKELEY_COUNTRY_SOURCE ? 'berkeley' : 'cru';
+                embeddedCountry = { code: countryCode, source: displayedCountrySource };
+                countryDetails.textContent = `${snapshot.records[0].month} to ${snapshot.through}`;
+            }
             setMode(countryCode ? 'country' : 'station', false);
             selected.textContent = countryCode ? location.name : placeLabel(location);
             if (snapshot.station) {

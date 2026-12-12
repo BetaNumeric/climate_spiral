@@ -3,6 +3,7 @@ const { mkdirSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { chromium } = require('playwright');
+const { useLocalThree } = require('./browser-test-hooks.cjs');
 
 const output = process.env.CLIMATE_FRAMING_OUTPUT || join(tmpdir(), 'climate-dataset-framing');
 mkdirSync(output, { recursive: true });
@@ -80,7 +81,7 @@ window.framingTest = {
     for (let i = 0; i < pixels.length; i += 4) {
       if (Math.max(pixels[i], pixels[i + 1], pixels[i + 2]) > 20) litPixels++;
     }
-    const scale = getSeaIceScale();
+    const scale = getActiveDisplay();
     const values = getReferenceValues();
     const labelEdges = tempLabelGroup.children.map((label, index) => {
       const text = Math.round(scale.fromSpiralValue(values[index])) + ' ' + scale.unit;
@@ -117,10 +118,10 @@ window.framingTest = {
       metric: document.getElementById('infoTemp').textContent,
       legend: Array.from(document.querySelectorAll('.legend-labels span'), label => label.textContent),
       referenceValues: getActiveDataset().kind === 'sea-ice'
-        ? getReferenceValues().map(getSeaIceScale().fromSpiralValue) : null,
+        ? getReferenceValues().map(getActiveDisplay().fromSpiralValue) : null,
       referenceRadii: getActiveDataset().kind === 'sea-ice'
         ? getReferenceValues().map(getSpiralRadius) : null,
-      colorMax: getActiveDataset().kind === 'sea-ice' ? getSeaIceScale().max : null,
+      colorMax: getActiveDataset().kind === 'sea-ice' ? getActiveDisplay().legendRange[1] : null,
       litPixels,
     };
   },
@@ -214,12 +215,7 @@ async function checkTopFit(page, name) {
       page.on('request', request => {
         if (/oras5|giomas/i.test(request.url())) archivedRequests.push(request.url());
       });
-      const threePrefix = '/npm/three@0.160.0/';
-      await page.route('https://cdn.jsdelivr.net' + threePrefix + '**', route => {
-        const modulePath = new URL(route.request().url()).pathname.slice(threePrefix.length);
-        return route.fulfill({ path: join(__dirname, '..', 'node_modules', 'three', modulePath),
-          contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } });
-      });
+      await useLocalThree(context);
       await page.route(/\/index\.html(?:\?.*)?$/, async route => {
         const response = await route.fetch();
         await route.fulfill({ response, body: (await response.text()).replace('// --- Configuration ---',

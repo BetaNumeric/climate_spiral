@@ -12,40 +12,31 @@ export function spiralValueToCo2Ppm(spiralValue) {
 }
 
 export function parseCO2MonthlyData(text) {
-    const lines = text.split('\n');
     const byYear = new Map();
 
-    lines.forEach((line) => {
+    for (const line of text.split('\n')) {
         const trimmed = line.trim();
-        if (!trimmed || trimmed.startsWith('#')) return;
-
-        const parts = trimmed.split(/\s+/);
-        if (parts.length < 4) return;
-
-        const year = parseInt(parts[0], 10);
-        const month = parseInt(parts[1], 10);
-        const decimalYear = parseFloat(parts[2]);
-        const monthlyAverage = parseFloat(parts[3]);
-        const deseasonalized = parseFloat(parts[4]);
-        const ppm = (Number.isFinite(monthlyAverage) && monthlyAverage > 0)
-            ? monthlyAverage
-            : deseasonalized;
-
-        if (!Number.isFinite(year) || !Number.isFinite(ppm) || ppm <= 0) return;
-
-        const fraction = (Number.isFinite(month) && month >= 1 && month <= 12)
-            ? (month - 1) / 12
-            : Math.max(0, Math.min(0.9999, decimalYear - year));
+        if (!trimmed || trimmed.startsWith('#')) continue;
+        const [year, month, decimalYear, average, deseasonalized] = trimmed.split(/\s+/).map(Number);
+        if (!Number.isInteger(year) || year < 1958 || year > 9999
+            || !Number.isInteger(month) || month < 1 || month > 12
+            || !Number.isFinite(decimalYear) || Math.abs(decimalYear - (year + (month - 0.5) / 12)) > 0.02
+            || !Number.isFinite(average)) return [];
+        const ppm = average > 0 ? average : deseasonalized;
+        if (ppm == null || ppm <= 0) continue;
+        if (!Number.isFinite(ppm) || ppm < CO2_BASELINE_PPM || ppm > 1000) return [];
 
         if (!byYear.has(year)) {
             byYear.set(year, { year, anomalies: [], displayValues: [], fractions: [] });
         }
 
         const entry = byYear.get(year);
+        const fraction = (month - 1) / 12;
+        if (fraction <= entry.fractions.at(-1)) return [];
         entry.anomalies.push(co2PpmToSpiralValue(ppm));
         entry.displayValues.push(ppm);
         entry.fractions.push(fraction);
-    });
+    }
 
     return Array.from(byYear.values()).sort((a, b) => a.year - b.year);
 }

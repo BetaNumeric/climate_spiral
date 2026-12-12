@@ -11,11 +11,11 @@ const urlOf = request => typeof request === 'string' ? request : request.url;
 function harness({ unavailable } = {}) {
     const listeners = new Map(), requests = [], lifecycle = [];
     const stores = new Map([[oldKey, new Map([[root + 'index.html', new Response('Old app shell')]])], ['another-app', new Map()]]);
-    let responseText = 'Installed version', offline = false;
+    let responseText = 'Installed version', status = 200, offline = false;
     const network = async request => {
         requests.push(request.url);
         if (offline) throw new Error('Offline');
-        return new Response(responseText, { status: request.url === unavailable ? 503 : 200 });
+        return new Response(responseText, { status: request.url === unavailable ? 503 : status });
     };
     const fetchForCache = async request => {
         const response = await network(request);
@@ -54,7 +54,7 @@ function harness({ unavailable } = {}) {
         return completion;
     }
     return { stores, lifecycle, requests, dispatch,
-        response: value => { responseText = value; }, offline: () => { offline = true; } };
+        response: (value, code = 200) => { responseText = value; status = code; }, offline: () => { offline = true; } };
 }
 
 test('a successful install caches active dependencies and only clears older app caches', async () => {
@@ -106,4 +106,19 @@ test('bundled data is refreshed online and the newer copy remains available offl
     assert.equal(await (await dispatch('fetch', request)).text(), 'Updated monthly data');
     offline();
     assert.equal(await (await dispatch('fetch', request)).text(), 'Updated monthly data');
+});
+
+test('temporary errors use the last saved dataset, without masking missing files or uncached errors', async () => {
+    const { dispatch, response } = harness();
+    await dispatch('install');
+    const request = new Request(root + 'data/GLB.Ts+dSST.txt');
+    for (const status of [408, 429, 500, 503, 504]) {
+        response('Try later', status);
+        assert.equal(await (await dispatch('fetch', request)).text(), 'Installed version');
+        assert.equal((await dispatch('fetch', new Request(root + 'data/weather-stations/not-cached.json'))).status, status);
+    }
+    response('Not found', 404);
+    assert.equal((await dispatch('fetch', request)).status, 404);
+    response('Recovered');
+    assert.equal(await (await dispatch('fetch', request)).text(), 'Recovered');
 });

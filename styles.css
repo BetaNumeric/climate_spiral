@@ -845,13 +845,13 @@ input:checked + .slider-switch:before {
 #videoPreviewTime { min-width: 76px; text-align: center; font-variant-numeric: tabular-nums; font-size: 0.8rem; }
 #videoCustomSize[hidden], #videoTransitionRow[hidden] { display: none; }
 #videoExportProgress { width: 100%; accent-color: #8b9be1; }
-#videoExportStatus, #svgExportStatus, #embedExportStatus {
+#videoExportStatus, #fileExportStatus, #embedExportStatus {
     margin: 8px 0;
     font-size: 0.8rem;
     color: #aaa;
     overflow-wrap: anywhere;
 }
-#videoExportStatus:empty, #svgExportStatus:empty, #embedExportStatus:empty { display: none; }
+#videoExportStatus:empty, #fileExportStatus:empty, #embedExportStatus:empty { display: none; }
 #embedSettings { margin-top: 12px; }
 .embed-code-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 #embedCode {

@@ -1,3 +1,17 @@
+const { join } = require('node:path');
+
+async function useLocalThree(context) {
+  context.on('weberror', event => console.error(event.error()));
+  context.on('requestfailed', request => {
+    if (request.resourceType() === 'script') console.error(request.url(), request.failure()?.errorText);
+  });
+  const prefix = 'https://cdn.jsdelivr.net/npm/three@0.160.0/';
+  await context.route(prefix + '**', route => route.fulfill({
+    path: join(__dirname, '../node_modules/three', route.request().url().slice(prefix.length)),
+    contentType: 'text/javascript', headers: { 'Access-Control-Allow-Origin': '*' },
+  }));
+}
+
 async function installVideoSessionHook(page) {
   await page.route('**/video-controller.mjs', async route => {
     const response = await route.fetch();
@@ -31,4 +45,4 @@ async function installVideoSessionHook(page) {
   });
 }
 
-module.exports = { installVideoSessionHook };
+module.exports = { installVideoSessionHook, useLocalThree };

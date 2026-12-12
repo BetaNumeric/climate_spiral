@@ -1,6 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getCalendarStepIndex, remapTimelinePosition, setupStepButtons } from '../timeline-controls.mjs';
+import { captureTimelinePosition, restoreTimelinePosition, getCalendarStepIndex,
+    remapTimelinePosition, setupStepButtons } from '../timeline-controls.mjs';
+
+test('switching datasets restores an exact observation, even after a history or detail change', () => {
+    const stops = [0, 1045728, 1046592, 1532880];
+    const dateAt = index => [1880, 1980 + 2 / 12, 1980 + 3 / 12, 2026][stops.indexOf(index)];
+    for (const index of stops) {
+        const saved = captureTimelinePosition(index, stops, dateAt);
+        assert.equal(restoreTimelinePosition(saved, stops, dateAt), index);
+    }
+    const updated = [0, 36, 72, 108, 144, 180];
+    const nextDate = index => [1879, 1880, 1980 + 2 / 12, 1980 + 3 / 12, 2026, 2027][updated.indexOf(index)];
+    const halfway = captureTimelinePosition(1045728 + 432, stops, dateAt);
+    assert.equal(restoreTimelinePosition(halfway, updated, nextDate), 90);
+    assert.equal(restoreTimelinePosition({ date: 1980 + 1 / 12 }, updated, nextDate), 72);
+    assert.equal(restoreTimelinePosition({ date: 1700 }, updated, nextDate), 0);
+    assert.equal(restoreTimelinePosition({ date: 2030 }, updated, nextDate), 180);
+});
 
 test('detail changes preserve observation stops and fractional progress through the same monthly interval', () => {
     const previous = [0, 288, 624, 912];

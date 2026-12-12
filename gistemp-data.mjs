@@ -7,44 +7,39 @@ export function isGistempTable(text, region) {
 }
 
 export function parseGISSData(text, region) {
-    if (region && !isGistempTable(text, region)) return [];
-    const lines = text.trim().split('\n');
-    const data = [];
-    const yearRegex = /^\s*(\d{4})/;
-    const nativeUnits = lines[0].includes(tableUnits);
-    let scaleFactor = nativeUnits ? 0.01 : 1;
-    let checkedScale = nativeUnits;
+    const native = region ? isGistempTable(text, region)
+        : Object.keys(regionNames).some(key => isGistempTable(text, key));
+    if (!native && region && region !== 'GLB') return [];
 
-    lines.forEach(line => {
-        if (yearRegex.test(line)) {
-            const parts = line.trim().split(/\s+/);
-            if (parts.length >= 2) {
-                if (!checkedScale) {
-                    // Retain compatibility with native hundredths and legacy decimal-Celsius imports.
-                    const rawVal = parts[1].replace(/\*/g, '');
-                    const valTest = parseFloat(rawVal);
-                    if (!isNaN(valTest) && Math.abs(valTest) > 10) {
-                        scaleFactor = 0.01;
-                    }
-                    checkedScale = true;
-                }
-                const year = parseInt(parts[0]);
-                const anomalies = [];
-                const fractions = [];
-                for (let i = 1; i <= 12; i++) {
-                    if (i >= parts.length) break;
-                    const clean = parts[i].replace(/\*/g, '');
-                    if (clean === '') break;
-                    const val = parseFloat(clean);
-                    if (isNaN(val)) break;
-                    anomalies.push(val * scaleFactor);
-                    fractions.push((i - 1) / 12);
-                }
-                if (anomalies.length > 0) {
-                    data.push({ year, anomalies, fractions });
-                }
-            }
+    // Headerless imports may contain decimal Celsius or integer hundredths. Infer
+    // units from the whole table, not a possibly near-zero first January.
+    let hundredths = native, decimals = false;
+    const rows = [];
+    for (const line of text.trim().split(/\r?\n/)) {
+        const row = line.trim();
+        if (!row || row.startsWith('#') || /^Year\s+Jan\b/i.test(row)) continue;
+        if (!/^\d{4}\s/.test(row)) {
+            if (native && !/^\d/.test(row)) continue;
+            return [];
         }
-    });
-    return data;
+        const [yearText, ...fields] = row.split(/\s+/);
+        const year = Number(yearText);
+        if (year <= (rows.at(-1)?.year ?? 0) || (!native && fields.length > 12)) return [];
+        const anomalies = [];
+        for (const field of fields.slice(0, 12)) {
+            if (/^\*+$/.test(field)) break;
+            if (!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(field)) return [];
+            const value = Number(field);
+            if (Math.abs(value) > 999) return [];
+            if (Math.abs(value) > 10) hundredths = true;
+            if (field.includes('.')) decimals = true;
+            anomalies.push(value);
+        }
+        if (anomalies.length) rows.push({ year, anomalies });
+    }
+    if (hundredths && decimals) return [];
+    return rows.map(({ year, anomalies }) => ({
+        year, anomalies: hundredths ? anomalies.map(value => value * 0.01) : anomalies,
+        fractions: anomalies.map((_, month) => month / 12)
+    }));
 }

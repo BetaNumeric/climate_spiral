@@ -141,6 +141,12 @@ Citation: [Copernicus Marine, DOI:10.48670/moi-00047](https://doi.org/10.48670/m
 
 ## Local Imports
 
+Choose the matching dataset before loading a file. Invalid imports leave the current record in place.
+
+**Global Temperature** accepts the matching NASA GISTEMP table, including its region and 1951-1980 baseline header. The global option also accepts a simple table with one year per row followed by up to twelve space-separated values starting in January. Use decimal Celsius or integer hundredths throughout; headerless integers are treated as hundredths if any magnitude exceeds 10. For hemisphere data, keep the NASA header.
+
+**Global CO2** accepts monthly Mauna Loa rows with the year, month, decimal date, and concentration in ppm. The decimal date must agree with the calendar month. The NOAA methane table is a different product and cannot be substituted.
+
 In **Data Source**, select **Fetch Latest**, load a supported local file, or drop one into the app. Land and ocean imports require the corresponding complete NOAA Climate at a Glance JSON download with source metadata and the full 1951-1980 reference period; files for the wrong surface type are rejected. Sea ice extent imports require the local JSON bundle with all twelve monthly NSIDC CSV files and hemisphere metadata, not an individual CSV. PIOMAS volume imports use the monthly text table (one year and twelve monthly volumes per row). Sea-level imports require the local JSON bundle rather than the raw text file.
 
 Local Temperature imports accept this app's version-1 JSON snapshot schema: `source: "Open-Meteo"`, `model: "era5_land"`, `units: "celsius"`, `location`, returned `grid` metadata, sorted `records` of `{month: "YYYY-MM", mean}`, `through`, and `fetchedAt`. The complete reference period is required. Arbitrary weather CSV files and raw daily API responses are not supported imports.

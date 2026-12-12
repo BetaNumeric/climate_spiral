@@ -70,7 +70,7 @@ test('the CO2 updater allows additions and revisions without replacing the snaps
         const last = parseCO2MonthlyData(original).at(-1);
         const nextMonth = last.year * 12 + Math.round(last.fractions.at(-1) * 12) + 1;
         const revision = original.replace(/\b315\.71\b/, '315.72').trimEnd() + '\n'
-            + `${Math.floor(nextMonth / 12)} ${nextMonth % 12 + 1} 0 431.72 431.10 30 0.61 0.26\n`;
+            + `${Math.floor(nextMonth / 12)} ${nextMonth % 12 + 1} ${(nextMonth + 0.5) / 12} 431.72 431.10 30 0.61 0.26\n`;
         const updated = await run(revision);
         assert.equal(updated.status, 0, updated.stderr);
         assert.equal(await readFile(destination, 'utf8'), revision);

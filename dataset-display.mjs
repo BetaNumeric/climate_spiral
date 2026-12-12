@@ -12,7 +12,7 @@ export const SEA_ICE_EXTENT_SCALE = {
     unit: 'M km\u00b2',
 };
 export const SEA_ICE_VOLUME_SCALE = {
-    // Fit PIOMAS without changing the parsers' existing internal model-value conversion.
+    // PIOMAS display ticks use a narrower range than its model coordinates.
     max: 40, ticks: [10, 20, 30, 40],
     toSpiralValue: seaIceVolumeToSpiralValue, fromSpiralValue: spiralValueToSeaIceVolume,
     unit: '10\u00b3 km\u00b3',
@@ -27,7 +27,7 @@ const temperature = {
     fromSpiralValue: value => value,
 };
 const seaIce = {
-    unit: SEA_ICE_EXTENT_SCALE.unit, precision: 2, signed: false,
+    unit: SEA_ICE_EXTENT_SCALE.unit, precision: 2, signed: false, radiusFromZero: true,
     legendLabels: [0, ...SEA_ICE_TICKS].map(String),
     legendRange: [0, SEA_ICE_MAX_EXTENT],
     legendStops: [[0, '#176b87'], [1, '#effbff']],
@@ -47,14 +47,14 @@ const displays = {
         fromSpiralValue: spiralValueToSeaIceVolume,
     },
     co2: {
-        ...temperature, unit: 'ppm', signed: false,
+        ...temperature, unit: 'ppm', signed: false, radiusFromZero: true,
         legendLabels: [CO2_BASELINE_PPM, ...CO2_REFERENCE_RINGS_PPM].map(value => value + ' ppm'),
         legendRange: [CO2_BASELINE_PPM, CO2_REFERENCE_RINGS_PPM.at(-1)],
         referenceValues: CO2_REFERENCE_RINGS_PPM.map(co2PpmToSpiralValue),
         fromSpiralValue: spiralValueToCo2Ppm,
     },
     methane: {
-        ...temperature, unit: 'ppb', signed: false,
+        ...temperature, unit: 'ppb', signed: false, radiusFromZero: true,
         legendLabels: [METHANE_AXIS_MIN, ...METHANE_TICKS].map(value => value + ' ppb'),
         legendRange: [METHANE_AXIS_MIN, METHANE_TICKS.at(-1)],
         legendStops: [[0, '#2a9d8f'], [1, '#ffd166']],
@@ -62,7 +62,7 @@ const displays = {
         fromSpiralValue: spiralValueToMethanePpb,
     },
     oceanph: {
-        unit: 'pH', precision: 3, signed: false, referencePrecision: 2,
+        unit: 'pH', precision: 3, signed: false, referencePrecision: 2, radiusFromZero: true,
         caption: 'Reconstructed surface pH (total scale)',
         legendLabels: [OCEAN_PH_AXIS_MIN, ...OCEAN_PH_TICKS].map(value => value.toFixed(2)),
         legendRange: [OCEAN_PH_AXIS_MIN, OCEAN_PH_TICKS.at(-1)],
@@ -71,7 +71,7 @@ const displays = {
         fromSpiralValue: spiralValueToOceanPh,
     },
     sealevel: {
-        ...temperature, unit: 'mm', precision: 1,
+        ...temperature, unit: 'mm', precision: 1, radiusFromZero: true,
         legendLabels: SEA_LEVEL_TICKS.map(value => value + ' mm'),
         legendRange: [0, SEA_LEVEL_TICKS.at(-1)],
         legendStops: [[0, '#39b9db'], [1, '#ff7866']],

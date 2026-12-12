@@ -4,6 +4,7 @@ const http = require('node:http');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { chromium } = require('playwright');
+const { useLocalThree } = require('./browser-test-hooks.cjs');
 
 const root = new URL(process.env.CLIMATE_TEST_URL || 'http://127.0.0.1:8000/');
 const index = new URL('index.html', root);
@@ -70,7 +71,7 @@ async function openFrame(page, url, key, full = false) {
     await fs.mkdir(output, { recursive: true });
     await new Promise(resolve => host.listen(0, '127.0.0.1', resolve));
     const hostUrl = 'http://127.0.0.1:' + host.address().port + '/';
-    const browser = await chromium.launch({ channel: 'chrome', headless: true,
+    const browser = await chromium.launch({ channel: process.env.CI ? undefined : 'chrome', headless: true,
         args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'] });
     try {
         for (const [name, viewport] of Object.entries({ desktop: { width: 1280, height: 800 }, mobile: { width: 360, height: 740 } })) {
@@ -81,11 +82,8 @@ async function openFrame(page, url, key, full = false) {
                     const response = await route.fetch();
                     await route.fulfill({ response, body: (await response.text()).replace('// --- Configuration ---', hooks + '// --- Configuration ---') });
                 });
-            const cdn = 'https://cdn.jsdelivr.net/npm/three@0.160.0/';
-            await context.route(cdn + '**', async route => route.fulfill({
-                contentType: 'text/javascript', headers: { 'Access-Control-Allow-Origin': '*' },
-                body: await fs.readFile(join(__dirname, '../node_modules/three', route.request().url().slice(cdn.length)))
-            }));
+            await useLocalThree(context);
+            await context.route('https://fonts.googleapis.com/**', route => route.fulfill({ contentType: 'text/css', body: '' }));
             await context.addInitScript(() => {
                 Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
                     async writeText(code) {
@@ -164,6 +162,19 @@ async function openFrame(page, url, key, full = false) {
                 fixture = fixture.replace('&amp;countrySource=berkeley-earth', '');
                 const legacyCountryFrame = await openFrame(page, hostUrl, 'local');
                 assert.match(await legacyCountryFrame.locator('#embedSource').textContent(), /CRU-CY/);
+
+                // France normally defaults to CRU, while Germany defaults to Berkeley.
+                for (const [html, source] of [
+                    [fullFixture.replace('country=DE', 'country=FR'), /Berkeley Earth BEST-HR/],
+                    [fullFixture.replace('&amp;countrySource=berkeley-earth', ''), /CRU-CY/]
+                ]) {
+                    fixture = html;
+                    const app = await openFrame(page, hostUrl, 'local', true);
+                    assert.match(await app.locator('#sourceLink').textContent(), source);
+                    await app.locator('#fetchBtn').evaluate(button => button.click());
+                    await app.waitForFunction(() => /Saved|saved for this session/.test(document.getElementById('localStatus').textContent));
+                    assert.match(await app.locator('#sourceLink').textContent(), source, 'refresh keeps the embedded source');
+                }
 
                 fixture = publicFixture;
 

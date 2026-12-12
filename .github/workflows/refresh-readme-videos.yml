@@ -82,18 +82,18 @@ jobs:
           GH_TOKEN: ${{ secrets.README_VIDEO_TOKEN }}
         run: node scripts/publish-readme-videos.mjs
 
-      - name: Commit README links
+      - name: Commit README links and social preview image
         if: steps.due.outputs.render == 'true'
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          git add README.md
+          git add README.md social-preview.jpg
           if git diff --cached --quiet; then
-            echo "README videos are unchanged."
+            echo "README videos and social preview are unchanged."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Refresh README preview videos"
+          git commit -m "Refresh README videos and social preview"
           git pull --rebase origin "$DEFAULT_BRANCH"
           git push origin "HEAD:$DEFAULT_BRANCH"

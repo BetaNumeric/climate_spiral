@@ -3,7 +3,6 @@ import { parseGISSData } from './gistemp-data.mjs';
 import { ERA5_SOURCE_URL, ERA5_BASELINE, parseEra5Data, parseEra5DailyData } from './era5-data.mjs';
 import { CO2_DATA_URL, parseCO2MonthlyData } from './co2-data.mjs';
 import { areAdjacentMonths } from './spiral-layout.mjs';
-import { SEA_ICE_VOLUME_SCALE } from './dataset-display.mjs';
 import { LOCAL_TEMPERATURE_SOURCE, parseLocalTemperatureData } from './local-temperature-data.mjs';
 import { STATION_SOURCE, parseStationTemperatureData } from './station-temperature-data.mjs';
 import { BERKELEY_COUNTRY_CREDIT, BERKELEY_COUNTRY_HREF, BERKELEY_COUNTRY_LICENSE, BERKELEY_COUNTRY_SOURCE,
@@ -18,7 +17,7 @@ const gistempSource = 'https://data.giss.nasa.gov/gistemp/';
 const gistemp = {
     id: 'temperature', title: 'Global Temperature', metricLabel: 'Anomaly',
     localPath: 'data/GLB.Ts+dSST.txt', remoteUrl: `${gistempSource}tabledata_v4/GLB.Ts+dSST.txt`,
-    sourceLabel: 'NASA GISS', sourceHref: gistempSource, supportsInterpolation: true, parse: parseGISSData,
+    sourceLabel: 'NASA GISS', sourceHref: gistempSource, supportsInterpolation: true, parse: text => parseGISSData(text, 'GLB'),
     description: 'Global surface temperature anomalies combining land air and ocean surface temperatures, relative to 1951-1980.'
 };
 
@@ -103,7 +102,6 @@ export const DATASET_CONFIG = {
         supportsInterpolation: false,
         preserveMonthlyGaps: true,
         kind: "sea-ice",
-        seaIceScale: SEA_ICE_VOLUME_SCALE,
         parse: parseSeaIceVolumeData,
         description: "Arctic monthly sea ice volume since January 1979, in thousands of km\u00b3. PIOMAS combines a sea ice/ocean model with observations; volume is not directly measured. The provider reported an update interruption in March 2026. Missing months are not estimated."
     },

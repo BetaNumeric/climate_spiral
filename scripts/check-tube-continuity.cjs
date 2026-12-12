@@ -206,6 +206,7 @@ const hooks = `
         const gltf = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
         const primitives = gltf.meshes[0].primitives;
         assert.equal(primitives.length, 2);
+        assert.ok(primitives.every(p => !p.extras?.originalColorArray && !p.extras?.lastTailRange));
         const [body, caps] = primitives.map(p => gltf.materials[p.material].pbrMetallicRoughness);
         assert.equal(body.roughnessFactor, 0.3);
         assert.equal(caps.roughnessFactor ?? 1, 1);

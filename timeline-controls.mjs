@@ -1,15 +1,44 @@
 const HOLD_DELAY_MS = 450;
 const HOLD_REPEAT_MS = 120;
 
+function precedingIndex(stops, value, key) {
+    let low = 0, high = stops.length;
+    while (low < high) {
+        const mid = (low + high) >>> 1;
+        if (key(stops[mid]) <= value) low = mid + 1;
+        else high = mid;
+    }
+    return Math.max(0, low - 1);
+}
+
+function timelineInterval(position, stops) {
+    const index = precedingIndex(stops, position, stop => stop);
+    const start = stops[index], end = stops[index + 1];
+    const fraction = end === undefined ? 0 : Math.max(0, (position - start) / (end - start));
+    return { index, fraction };
+}
+
+export function captureTimelinePosition(position, stops, dateAt) {
+    const { index, fraction } = timelineInterval(position, stops);
+    return { date: dateAt(stops[index]), fraction };
+}
+
+export function restoreTimelinePosition({ date, fraction = 0 }, stops, dateAt) {
+    if (!stops.length) return 0;
+    const index = precedingIndex(stops, date, dateAt);
+    const start = stops[index], end = stops[index + 1];
+    if (end === undefined) return start;
+    const startDate = dateAt(start);
+    if (startDate === date) return start + fraction * (end - start);
+    // A data revision or disabling interpolation can remove the selected month.
+    return date - startDate <= dateAt(end) - date ? start : end;
+}
+
 export function remapTimelinePosition(position, previousStops, nextStops) {
     if (!previousStops.length || !nextStops.length) return 0;
-    let ordinal = 0;
-    while (ordinal + 1 < previousStops.length && previousStops[ordinal + 1] <= position) ordinal++;
-    if (ordinal >= nextStops.length - 1) return nextStops.at(-1);
-    const start = previousStops[ordinal];
-    const end = previousStops[ordinal + 1] ?? start;
-    const fraction = end > start ? Math.max(0, Math.min(1, (position - start) / (end - start))) : 0;
-    return nextStops[ordinal] + fraction * (nextStops[ordinal + 1] - nextStops[ordinal]);
+    const { index, fraction } = timelineInterval(position, previousStops);
+    if (index >= nextStops.length - 1) return nextStops.at(-1);
+    return nextStops[index] + fraction * (nextStops[index + 1] - nextStops[index]);
 }
 
 export function getCalendarStepIndex(stops, currentMonth, direction, months = 12) {

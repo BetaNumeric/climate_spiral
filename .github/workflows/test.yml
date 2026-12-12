@@ -42,3 +42,12 @@ jobs:
 
       - run: python -m pip install -r scripts/requirements-ocean-ph.txt
       - run: python -m unittest discover -s tests -p 'test_*.py'
+
+      - name: Check desktop and mobile embeds
+        run: |
+          npx playwright install --with-deps chromium --only-shell
+          python -m http.server 8000 --bind 127.0.0.1 > "$RUNNER_TEMP/preview.log" 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --silent --show-error --fail --retry 5 --retry-connrefused --output /dev/null http://127.0.0.1:8000/
+          node scripts/check-embed.cjs

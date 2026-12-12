@@ -98,6 +98,26 @@ test('GISTEMP hemisphere variants use their own records and native hundredths ev
     assert.deepEqual(parseGISSData('1880 -0.2 0.3')[0].anomalies, [-0.2, 0.3]);
 });
 
+test('text datasets reject one another instead of silently relabeling measurements', async () => {
+    const keys = ['temperature', 'temperaturenorth', 'temperaturesouth', 'co2', 'methane', 'arcticvolume'];
+    for (const source of keys) {
+        const text = await read(DATASET_CONFIG[source].localPath);
+        for (const target of keys) {
+            if (source !== target) assert.deepEqual(parseDatasetData(text, target), [], source + ' as ' + target);
+        }
+    }
+});
+
+test('global imports validate units and years while retaining simple temperature tables', () => {
+    const parse = text => parseDatasetData(text, 'temperature');
+    assert.deepEqual(parse('1880 0 3\n1882 100 101')[0].anomalies, [0, 0.03]);
+    assert.deepEqual(parse('# Celsius\n1880 0 .3\n1881 -0.5 0.4')[1].anomalies, [-0.5, 0.4]);
+    for (const invalid of ['1880 3 4\n1880 5 6', '1880 3 4\n1879 5 6', '1880 1.2abc 1.3',
+        '1880 1.2 23', '1880 1 Infinity', 'GLOBAL Land-Ocean Temperature Index in Fahrenheit\n1880 3 4']) {
+        assert.deepEqual(parse(invalid), []);
+    }
+});
+
 test('local snapshots select the correct parser for reanalysis, stations and countries', async () => {
     for (const [directory, parse, pick] of [
         ['weather-stations', parseStationTemperatureData, catalog => {

@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createSpiralGeometry } from '../spiral-geometry.mjs';
+import { createExportModel } from '../model-export.mjs';
+import { BERKELEY_COUNTRY_SOURCE } from '../country-temperature-data.mjs';
 import { graphLayout, unrollFrame, unrollPolar, isConnectedDataSegment } from '../spiral-layout.mjs';
 
 const geometryTools = createSpiralGeometry(THREE);
@@ -37,6 +39,40 @@ function assertFinite(geometry) {
     assert.ok(geometry.attributes[name].array.every(Number.isFinite), name);
   }
 }
+
+test('model exports exclude playback buffers and highlights without mutating either renderer', () => {
+  for (const tubeRadius of [0, 0.12]) {
+    const dates = Array.from({ length: 14 }, (_, i) => 2000 + i / 12);
+    const { geometry, lineGeometry } = build(dates, { tubeRadius });
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial());
+    const line = lineGeometry && { centerGeometry: lineGeometry };
+    const base = geometry.attributes.color.array.slice();
+    geometry.userData = { originalColorArray: base, lastTailRange: { start: 0, end: 1 } };
+    geometry.attributes.color.setXYZ(0, 1, 1, 1);
+    const source = lineGeometry ?? geometry;
+    source.setDrawRange(0, 2);
+    const options = { mesh, line, capDiffuse: 0.6 };
+    const model = createExportModel({ ...options, localSnapshot: {
+      source: BERKELEY_COUNTRY_SOURCE, location: { name: 'France' }, release: '2026-12-09', through: '2026-11'
+    } });
+    assert.equal(model.userData.dataAttribution.location, 'France');
+    assert.deepEqual(model.geometry.userData, {});
+    assert.deepEqual(model.geometry.attributes.color.array, base);
+    assert.equal(model.geometry.drawRange.count, Infinity);
+    assert.equal(source.drawRange.count, 2);
+    assert.equal(geometry.attributes.color.getX(0), 1);
+    assert.equal(geometry.userData.originalColorArray, base);
+    if (line) assert(model.isLineSegments);
+    else {
+      assert(!model.geometry.hasAttribute('capMask'));
+      assert(geometry.hasAttribute('capMask'));
+      assert.equal(model.geometry.groups.reduce((n, group) => n + group.count, 0), geometry.index.count);
+      assert.equal(model.material[1].roughness, 1);
+    }
+    const provisional = createExportModel({ ...options, provisionalTip: { days: 5 }, sourceLabel: 'ERA5' });
+    assert.equal(provisional.userData.provisionalEndpoint.days, 5);
+  }
+});
 
 test('spacing previews move ring centers without squashing caps or changing the timeline', () => {
   const dates = Array.from({ length: 25 }, (_, i) => 2000 + i / 12);

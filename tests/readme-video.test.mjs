@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chooseSecondaryDataset, previousSecondaryDataset, updateReadmeVideos, videoMonth,
-  SECONDARY_DATASETS, chooseReadmeCameraPaths, readmeVideoBitrate } from '../scripts/readme-video.mjs';
-import { DEFAULT_VIDEO_MOVE_SECONDS, DEFAULT_VIDEO_PAUSE_SECONDS, getVideoFramePlan, getVideoFrameTiming } from '../video-export.mjs';
+  SECONDARY_DATASETS, chooseReadmeCameraPaths, getReadmePreviewTime, readmeVideoBitrate } from '../scripts/readme-video.mjs';
+import { DEFAULT_VIDEO_MOVE_SECONDS, DEFAULT_VIDEO_PAUSE_SECONDS, getVideoFramePlan, getVideoFrameTiming,
+  VIDEO_EXPORT_FPS } from '../video-export.mjs';
 
 const original = `# Climate Spiral
 <!-- README_VIDEO_TOP_START -->
@@ -43,6 +44,24 @@ test('camera path selection returns fresh steps on each run', () => {
   const first = chooseReadmeCameraPaths(() => 0);
   first.top.steps[0].seconds = 30;
   assert.equal(chooseReadmeCameraPaths(() => 0).top.steps[0].seconds, 1);
+});
+
+test('social preview uses the finished top-down spiral at any export speed', () => {
+  const { top, bottom } = chooseReadmeCameraPaths(() => 0);
+  for (const path of [top, bottom, { ...top, steps: top.steps.slice(0, 1) }]) {
+    for (const speed of [1, 7, 12]) {
+      const plan = getVideoFramePlan(1763, speed,
+        path.steps.map(step => ({ type: step.type, seconds: step.seconds ?? DEFAULT_VIDEO_MOVE_SECONDS })));
+      const time = getReadmePreviewTime(plan.totalFrames / VIDEO_EXPORT_FPS, path);
+      const frame = Math.floor(time * VIDEO_EXPORT_FPS);
+      assert.ok(frame > plan.startHoldFrames + plan.drawSteps);
+      const timing = getVideoFrameTiming(frame, plan);
+      assert.equal(timing.moveIndex, 0);
+      assert.equal(timing.observationIndex, plan.observationCount - 1);
+    }
+  }
+  assert.throws(() => getReadmePreviewTime(1, top), /too short/);
+  assert.throws(() => getReadmePreviewTime(20, { ...top, start: 'graph-top' }), /top-down/);
 });
 
 test('longer README videos receive a bitrate within the attachment budget', () => {

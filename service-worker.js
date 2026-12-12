@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "climate-spiral-";
-const CACHE_NAME = `${CACHE_PREFIX}v124`;
+const CACHE_NAME = `${CACHE_PREFIX}v125`;
 const REMOTE_CACHE_ORIGINS = new Set(["https://cdn.jsdelivr.net"]);
 const DATA_ASSETS = [
   "./data/GLB.Ts+dSST.txt",
@@ -43,6 +43,7 @@ const CORE_ASSETS = [
   "./spiral-line.mjs",
   "./spiral-colors.mjs",
   "./video-export.mjs",
+  "./model-export.mjs",
   "./svg-export.mjs",
   "./methane-data.mjs",
   "./sea-level-data.mjs",
@@ -92,6 +93,9 @@ function shouldCache(url, response) {
 async function networkFirst(request, cache) {
   try {
     const response = await fetch(new Request(request, { cache: "no-store" }));
+    if (request.mode !== "navigate" && (response.status >= 500 || response.status === 408 || response.status === 429)) {
+      return (await cache.match(request)) ?? response;
+    }
     if (shouldCache(new URL(request.url), response)) {
       cache.put(request, response.clone()).catch(() => {});
     }

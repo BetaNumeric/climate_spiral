@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { DEFAULT_VIDEO_PAUSE_SECONDS } from '../video-export.mjs';
+import { DEFAULT_VIDEO_MOVE_SECONDS, DEFAULT_VIDEO_PAUSE_SECONDS, getVideoFramePlan, VIDEO_EXPORT_FPS } from '../video-export.mjs';
 import { getDatasetByKey } from '../datasets.mjs';
 
 export function chooseReadmeCameraPaths(pick = randomInt) {
@@ -13,6 +13,18 @@ export function chooseReadmeCameraPaths(pick = randomInt) {
   ] }));
   const first = pick(paths.length);
   return { top: paths[first], bottom: paths[1 - first] };
+}
+
+export function getReadmePreviewTime(duration, path) {
+  if (path.start !== 'spiral-top' || path.steps[0]?.type !== 'pause') {
+    throw new Error('The preview needs a pause in the opening top-down view.');
+  }
+  // Only the camera steps and final hold matter when counting back from the end.
+  const { stepFrames, turnFrames, endHoldFrames } = getVideoFramePlan(2, 1,
+    path.steps.map(step => ({ type: step.type, seconds: step.seconds ?? DEFAULT_VIDEO_MOVE_SECONDS })));
+  const time = duration - (turnFrames + endHoldFrames - stepFrames[0] / 2) / VIDEO_EXPORT_FPS;
+  if (!Number.isFinite(time) || time <= 0) throw new Error('The video is too short to capture its completed spiral.');
+  return time;
 }
 
 export function readmeVideoBitrate(duration) {
