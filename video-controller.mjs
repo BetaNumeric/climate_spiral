@@ -1,6 +1,6 @@
 import { VIDEO_EXPORT_FPS, MAX_VIDEO_PATH_STEPS, DEFAULT_VIDEO_CAMERA_PATH, DEFAULT_VIDEO_MOVE_SECONDS,
     DEFAULT_VIDEO_PAUSE_SECONDS, getVideoDimensions, getVideoFramePlan, getVideoFrameTiming,
-    getVideoLayout, getVideoOrbitFrame, getVideoGraphHalfHeight } from './video-export.mjs';
+    getVideoLayout, getVideoOrbitFrame, getVideoGraphHalfHeight, getVideoDatasetTitle } from './video-export.mjs';
 import { fitTopHalfHeight } from './spiral-layout.mjs';
 import { setOrthographicFrame } from './camera-controller.mjs';
 import { BERKELEY_COUNTRY_CREDIT, BERKELEY_COUNTRY_SOURCE } from './country-temperature-data.mjs';
@@ -277,16 +277,12 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
         const headlineGap = Math.max(8 * pixelScale, rect.width * 0.04);
         const barHeight = Math.max(6 * pixelScale, Math.min(18 * pixelScale, rect.height * 0.075));
         const caption = document.getElementById('legendCaption').textContent;
-        const hasCredit = ['local', 'oceanph', 'era5', 'era5daily'].includes(currentDatasetKey);
+        const portrait = session.canvas.height > session.canvas.width;
+        const showLocation = currentDatasetKey === 'local' && localSnapshot && !session.layout.title;
 
         context.save();
-        if (session.canvas.height > session.canvas.width) {
-            // Align the bottommost line even when there is no caption or credit.
-            const lastLine = hasCredit ? 0.94 : caption ? 0.83 : 0.63 + barHeight / rect.height;
-            context.translate(0, rect.height * (0.94 - lastLine));
-        }
         context.textBaseline = 'alphabetic';
-        if (currentDatasetKey === 'local' && localSnapshot && !session.layout.title) {
+        if (showLocation) {
             context.font = `500 ${Math.min(22 * pixelScale, rect.height * 0.09)}px ${fontFamily}`;
             context.fillStyle = '#bbbbbb';
             context.textAlign = 'left';
@@ -307,7 +303,7 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
         context.textAlign = 'right';
         context.fillText(value, rect.x + rect.width, headlineY);
 
-        const barY = rect.y + rect.height * 0.47;
+        const { barY } = rect;
         const gradient = context.createLinearGradient(rect.x, 0, rect.x + rect.width, 0);
         getActiveColorDisplay().legendStops.forEach(([position, color]) => gradient.addColorStop(position, color));
         context.fillStyle = gradient;
@@ -333,7 +329,7 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
         const labelSize = Math.max(9 * pixelScale, Math.min(24 * pixelScale, rect.width / Math.max(18, labels.length * 5), rect.height * 0.12));
         context.font = `600 ${labelSize}px ${fontFamily}`;
         context.fillStyle = '#dddddd';
-        const labelY = barY + barHeight + rect.height * 0.16;
+        const labelY = barY + barHeight + rect.height * (portrait ? 0.13 : 0.16);
         labels.forEach((label, index) => {
             const fraction = labels.length === 1 ? 0.5 : index / (labels.length - 1);
             context.textAlign = index === 0 ? 'left' : index === labels.length - 1 ? 'right' : 'center';
@@ -416,9 +412,7 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
                 canvas, context, encoder: null,
                 abortController: new AbortController(),
                 layout,
-                datasetTitle: includeTitle
-                    ? getDatasetTitle() + (localSnapshot ? ' - ' + localSnapshot.location.name.replaceAll('_', ' ') : '')
-                    : '',
+                datasetTitle: includeTitle ? getVideoDatasetTitle(getDatasetTitle(), localSnapshot) : '',
                 cameraPath,
                 savedLayoutMix: getSceneState().layoutMix,
                 framePlan,
@@ -427,6 +421,8 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
                 dampingEnabled: controls.enableDamping,
                 rendererSize: renderer.getSize(new THREE.Vector2()),
                 pixelRatio: renderer.getPixelRatio(),
+                clearColor: renderer.getClearColor(new THREE.Color()),
+                clearAlpha: renderer.getClearAlpha(),
                 objectFit: source.style.objectFit,
                 totalFrames: framePlan.totalFrames,
                 frameIndex: 0,
@@ -453,6 +449,7 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
             controls.target.copy(session.target);
             controls.update();
             controls.enabled = false;
+            renderer.setClearColor(0x000000, 1);
             renderer.setPixelRatio(1);
             renderer.setSize(layout.scene.width, layout.scene.height, false);
             source.style.objectFit = 'contain';
@@ -576,6 +573,7 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
             const scene = session.layout.scene;
             session.context.drawImage(renderer.domElement, scene.x, scene.y, scene.width, scene.height);
             drawVideoTitle(session);
+            // Draw only the legend contents so the portrait scene can show through.
             drawVideoLegend(session);
             await session.encoder.addFrame(session.frameIndex);
             if (videoExport !== session) return;
@@ -624,6 +622,7 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
         controls.update();
         controls.enableDamping = session.dampingEnabled;
         controls.enabled = session.controlsEnabled;
+        renderer.setClearColor(session.clearColor, session.clearAlpha);
         renderer.setPixelRatio(session.pixelRatio);
         renderer.setSize(session.rendererSize.x, session.rendererSize.y);
         renderer.domElement.style.objectFit = session.objectFit;

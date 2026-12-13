@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { VIDEO_EXPORT_FPS, getVideoDimensions, getVideoFramePlan, getVideoFrameTiming,
   getVideoLayout, getVideoOrbitFrame, getVideoGraphHalfHeight, getVideoBitrate, DEFAULT_VIDEO_CAMERA_PATH,
-  DEFAULT_VIDEO_MOVE_SECONDS, MAX_VIDEO_PATH_STEPS } from '../video-export.mjs';
+  DEFAULT_VIDEO_MOVE_SECONDS, MAX_VIDEO_PATH_STEPS, getVideoDatasetTitle } from '../video-export.mjs';
 
 const move = seconds => ({ type: 'view', seconds });
 
@@ -35,9 +35,9 @@ test('custom resolution validates dimensions and total pixel budget', () => {
   assert.throws(() => getVideoDimensions('720p'));
 });
 
-test('video layout reserves non-overlapping legend space for each orientation', () => {
+test('landscape and square layouts keep the legend outside the scene', () => {
   assert.deepEqual(getVideoLayout(1920, 1080, false), {
-    scene: { x: 0, y: 0, width: 1920, height: 1080 }, legend: null, placement: 'none',
+    title: null, scene: { x: 0, y: 0, width: 1920, height: 1080 }, legend: null, placement: 'none',
   });
 
   const landscape = getVideoLayout(1920, 1080, true);
@@ -46,13 +46,46 @@ test('video layout reserves non-overlapping legend space for each orientation', 
   assert.ok(landscape.legend.x >= landscape.scene.x + landscape.scene.width);
   assert.equal(getVideoLayout(1200, 1080, true).placement, 'side');
 
-  for (const [width, height] of [[1080, 1920], [1080, 1080], [360, 640]]) {
-    const layout = getVideoLayout(width, height, true);
-    assert.equal(layout.placement, 'below');
-    assert.ok(layout.legend.y >= layout.scene.y + layout.scene.height);
-    assert.ok(layout.legend.x >= 0 && layout.legend.x + layout.legend.width <= width);
-    assert.ok(layout.legend.y + layout.legend.height <= height);
-    assert.ok(layout.scene.width > 0 && layout.scene.height > 0);
+  const square = getVideoLayout(1080, 1080, true);
+  assert.equal(square.placement, 'below');
+  assert.ok(square.legend.y >= square.scene.y + square.scene.height);
+  assert.ok(square.legend.y + square.legend.height <= 1080);
+});
+
+test('portrait scene extends behind the legend readout but stops at the bar', () => {
+  for (const [width, height] of [[1080, 1920], [2160, 3840], [360, 640]]) {
+    for (const includeTitle of [false, true]) {
+      const { scene, title, legend, placement } = getVideoLayout(width, height, true, includeTitle);
+      assert.equal(placement, 'overlay');
+      assert.equal(scene.y, title?.height ?? 0);
+      assert.equal(scene.y + scene.height, legend.barY);
+      assert.ok(legend.y < legend.barY && legend.barY < legend.y + legend.height);
+      assert.equal(height - legend.y - legend.height, Math.max(12, Math.round(width * 0.035)));
+    }
+  }
+});
+
+test('local video titles use the place name and retain country coverage notes', () => {
+  assert.equal(getVideoDatasetTitle('Global Temperature'), 'Global Temperature');
+  assert.equal(getVideoDatasetTitle('Local Temperature', { location: { name: 'Berlin_Tegel' } }), 'Berlin Tegel Temperature');
+  assert.equal(getVideoDatasetTitle('Local Temperature', {
+    country: { name: 'Germany' }, location: { name: 'Germany (country average)' }
+  }), 'Germany Temperature');
+  assert.equal(getVideoDatasetTitle('Local Temperature', {
+    country: { name: 'Denmark' }, location: { name: 'Denmark (includes Greenland)' }, scope: 'includes Greenland'
+  }), 'Denmark Temperature (includes Greenland)');
+});
+
+test('video title works independently of the legend at each orientation', () => {
+  for (const [width, height] of [[1080, 1920], [1920, 1080], [1080, 1080]]) {
+    const titled = getVideoLayout(width, height, false, true);
+    assert.equal(titled.legend, null);
+    assert.ok(titled.title.height > 0);
+    assert.equal(titled.scene.y, titled.title.height);
+    assert.equal(titled.scene.y + titled.scene.height, height);
+    const both = getVideoLayout(width, height, true, true);
+    assert.ok(both.legend.y >= titled.title.height);
+    assert.equal(getVideoLayout(width, height, true).title, null);
   }
 });
 

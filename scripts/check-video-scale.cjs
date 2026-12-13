@@ -1,11 +1,12 @@
 const assert = require('node:assert/strict');
-const { installVideoSessionHook } = require('./browser-test-hooks.cjs');
+const { installVideoSessionHook, useLocalThree } = require('./browser-test-hooks.cjs');
 const { mkdirSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { chromium } = require('playwright');
 
 const output = join(tmpdir(), 'climate-video-scale');
+const appUrl = new URL('index.html', process.env.CLIMATE_TEST_URL || 'http://127.0.0.1:8000/');
 mkdirSync(output, { recursive: true });
 
 (async () => {
@@ -19,6 +20,7 @@ mkdirSync(output, { recursive: true });
       mobile: { width: 390, height: 844 },
     })) {
       const context = await browser.newContext({ viewport, serviceWorkers: 'block' });
+      await useLocalThree(context);
       const page = await context.newPage();
       await installVideoSessionHook(page);
       const errors = [];
@@ -49,6 +51,8 @@ mkdirSync(output, { recursive: true });
                 buffer: renderer.getDrawingBufferSize(new THREE.Vector2()).toArray(),
               };
             },
+            setClearColor(color) { renderer.setClearColor(color, 1); },
+            getClearColor: () => renderer.getClearColor(new THREE.Color()).getHexString(),
             exportFrame() {
               return videoController.testRecording?.canvas.toDataURL('image/png').split(',')[1] ?? null;
             },
@@ -70,9 +74,15 @@ mkdirSync(output, { recursive: true });
             },
             exportZoom() { return activeCamera.zoom; },
             exportBounds() {
-              const { context, layout: { scene } } = videoController.testRecording;
-              const { width, height } = scene;
-              const pixels = context.getImageData(scene.x, scene.y, width, height).data;
+              const { layout } = videoController.testRecording;
+              const { width, height } = layout.scene;
+              const raw = document.createElement('canvas');
+              raw.width = width;
+              raw.height = height;
+              const rawContext = raw.getContext('2d', { willReadFrequently: true });
+              renderer.render(scene, activeCamera);
+              rawContext.drawImage(renderer.domElement, 0, 0);
+              const pixels = rawContext.getImageData(0, 0, width, height).data;
               let left = width, right = 0, top = height, bottom = 0;
               for (let y = 0; y < height; y++) {
                 for (let x = 0; x < width; x++) {
@@ -84,6 +94,21 @@ mkdirSync(output, { recursive: true });
               }
               return { width, height, left, right, top, bottom };
             },
+            exportOverlays() {
+              const { canvas, context, layout, datasetTitle } = videoController.testRecording;
+              function lit(rect) {
+                const pixels = context.getImageData(rect.x, rect.y, rect.width, rect.height).data;
+                let count = 0;
+                for (let i = 0; i < pixels.length; i += 4) {
+                  if (Math.max(pixels[i], pixels[i + 1], pixels[i + 2]) > 50) count++;
+                }
+                return count;
+              }
+              const { barY, x } = layout.legend;
+              return { datasetTitle, titlePixels: lit(layout.title),
+                footerPixels: lit({ ...layout.legend, height: Math.round(layout.legend.height * 0.30) }),
+                belowBarMarginPixels: lit({ x: 0, y: barY, width: x, height: canvas.height - barY }) };
+            },
             seekExportFrame(cameraProgress = 0) {
               const session = videoController.testRecording;
               const { startHoldFrames, drawSteps, turnFrames } = session.framePlan;
@@ -93,7 +118,7 @@ mkdirSync(output, { recursive: true });
           };
           // --- Configuration ---`) });
       });
-      await page.goto('http://127.0.0.1:8000/index.html');
+      await page.goto(appUrl.href);
       await page.waitForFunction(() => window.scaleTest?.rings().length > 0);
       await page.screenshot({ path: join(output, `${name}.png`) });
       assert.deepEqual(errors, []);
@@ -124,6 +149,7 @@ mkdirSync(output, { recursive: true });
             }
             return {
               preset,
+                transparentCorner: first[3] === 0,
               changedFraction: changed / (first.length / 4),
               preview: preset === 'landscape' ? large.canvas.toDataURL('image/png').split(',')[1] : null,
             };
@@ -131,6 +157,7 @@ mkdirSync(output, { recursive: true });
         });
         writeFileSync(join(output, 'legend-4k.png'), Buffer.from(comparisons[0].preview, 'base64'));
         for (const comparison of comparisons) {
+          assert.ok(comparison.transparentCorner, `${comparison.preset} legend has no background panel`);
           assert.ok(comparison.changedFraction < 0.02,
             `${comparison.preset} legend diverges after scaling: ${comparison.changedFraction}`);
           console.log(`${comparison.preset} legend difference: ${(comparison.changedFraction * 100).toFixed(2)}%`);
@@ -152,6 +179,8 @@ mkdirSync(output, { recursive: true });
         await page.click('#videoExportBtn');
 
         await page.selectOption('#videoResolution', 'portrait');
+        assert.equal(await page.locator('#videoTitleToggle').isChecked(), false);
+        await page.check('#videoTitleToggle');
         const startPortrait = async () => {
           await page.click('#videoExportBtn');
           await page.waitForFunction(() => window.scaleTest.exportFrameIndex() >= 3, null, { timeout: 60_000 });
@@ -169,9 +198,17 @@ mkdirSync(output, { recursive: true });
           const portrait = await page.evaluate(() => window.scaleTest.exportFrame());
           writeFileSync(join(output, `video-${label}-portrait.png`), Buffer.from(portrait, 'base64'));
         };
+        await page.evaluate(() => window.scaleTest.setClearColor('#192a3c'));
         await startPortrait();
-        await checkPortrait('front', 1, { height: 0.53 });
+        assert.equal(await page.evaluate(() => window.scaleTest.getClearColor()), '000000');
+        await checkPortrait('front', 1, { height: 0.46 });
+        const overlays = await page.evaluate(() => window.scaleTest.exportOverlays());
+        assert.equal(overlays.datasetTitle, 'Global Temperature');
+        assert.ok(overlays.titlePixels > 200 && overlays.footerPixels > 200, 'title and bottom legend should render');
+        assert.equal(overlays.belowBarMarginPixels, 0, 'the scene must not reach below the color bar');
         await page.click('#videoExportBtn');
+        assert.equal(await page.evaluate(() => window.scaleTest.getClearColor()), '192a3c');
+        await page.evaluate(() => window.scaleTest.setClearColor('#000000'));
 
         const removeSteps = page.locator('#videoViewList [data-action="remove"]');
         while (await removeSteps.count()) await removeSteps.last().click();

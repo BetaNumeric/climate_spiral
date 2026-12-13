@@ -17,6 +17,17 @@ export const DEFAULT_VIDEO_CAMERA_PATH = {
   ],
 };
 
+export function getVideoDatasetTitle(datasetTitle, localSnapshot) {
+  if (!localSnapshot) return datasetTitle;
+  const place = localSnapshot.country?.name ?? localSnapshot.location.name;
+  const scope = localSnapshot.scope ? ` (${localSnapshot.scope})` : '';
+  return `${place.replaceAll('_', ' ')} Temperature${scope}`;
+}
+
+function videoLegend(rect, barPosition) {
+  return { ...rect, barY: rect.y + Math.round(rect.height * barPosition) };
+}
+
 export function getVideoLayout(width, height, includeLegend = false, includeTitle = false) {
   const shortEdge = Math.min(width, height);
   const padding = Math.max(12, Math.round(shortEdge * 0.035));
@@ -34,30 +45,31 @@ export function getVideoLayout(width, height, includeLegend = false, includeTitl
         width: Math.round(width * 0.55),
         height: contentHeight,
       },
-      legend: {
+      legend: videoLegend({
         x: Math.round(width * 0.59),
         y: top + Math.round(contentHeight * 0.34),
         width: Math.round(width * 0.29),
         height: Math.round(contentHeight * 0.32),
-      },
+      }, 0.47),
       placement: 'side',
     };
   }
 
   const portrait = height > width;
-  const legendHeight = Math.round((portrait ? shortEdge * 0.19 : contentHeight * 0.15));
+  const legendHeight = Math.round(portrait ? shortEdge * 0.19 : contentHeight * 0.15);
   const legendY = portrait ? height - padding - legendHeight : top + Math.round(contentHeight * 0.76);
-  const sceneHeight = portrait ? legendY - top - Math.round(shortEdge * 0.015) : Math.round(contentHeight * 0.74);
+  const legend = videoLegend({
+    x: padding,
+    y: legendY,
+    width: width - 2 * padding,
+    height: Math.min(legendHeight, height - legendY - padding),
+  }, portrait ? 0.40 : 0.47);
+  const sceneHeight = portrait ? legend.barY - top : Math.round(contentHeight * 0.74);
   return {
     title,
     scene: { x: 0, y: top, width, height: sceneHeight },
-    legend: {
-      x: padding,
-      y: legendY,
-      width: width - 2 * padding,
-      height: Math.min(legendHeight, height - legendY - padding),
-    },
-    placement: 'below',
+    legend,
+    placement: portrait ? 'overlay' : 'below',
   };
 }
 

@@ -316,8 +316,8 @@ async function checkSeeking(page) {
     assert.ok(Math.abs(portraitOrbit.halfHeight * portraitLayout.scene.width / portraitLayout.scene.height
       - portraitOrbit.topFitRadius) < 1e-8, 'Current view should fit to the portrait scene width');
     assert.equal(portraitOrbit.zoom, before.zoom);
-    assert.equal(portraitLayout.placement, 'below');
-    assert.ok(portraitLayout.legend.y >= portraitLayout.scene.y + portraitLayout.scene.height);
+    assert.equal(portraitLayout.placement, 'overlay');
+    assert.equal(portraitLayout.scene.y + portraitLayout.scene.height, portraitLayout.legend.barY);
     await page.waitForFunction(() => document.querySelector('#videoExportStatus').textContent === 'Download started.');
     assert.deepEqual(await page.evaluate(() => window.exportTest.snapshot()), before);
     const portraitFrame = await page.evaluate(async layout => {
