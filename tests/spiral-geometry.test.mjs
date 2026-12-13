@@ -11,10 +11,10 @@ const radialSegments = 8;
 const heightPerYear = 0.24;
 
 function build(dates, { smooth = false, tubeRadius = 0.12, preserveMonthlyGaps = true,
-  radialSegments: sides = radialSegments, samplesPerMonth = 6 } = {}) {
+  radialSegments: sides = radialSegments, samplesPerMonth = 6, values } = {}) {
   const originYear = Math.floor(dates[0]);
   const metadata = dates.map((decimalYear, index) => ({
-    decimalYear, anomaly: Math.sin(index * 0.6) * 0.8, displayValue: 100 + index,
+    decimalYear, anomaly: values?.[index] ?? Math.sin(index * 0.6) * 0.8, displayValue: 100 + index,
   }));
   const radiusAtValue = value => 10 + value * 5;
   const pointAt = (decimalYear, value) => {
@@ -26,12 +26,12 @@ function build(dates, { smooth = false, tubeRadius = 0.12, preserveMonthlyGaps =
   const points = metadata.map(point => pointAt(point.decimalYear, point.anomaly));
   const colors = metadata.map((_, index) => new THREE.Color().setRGB(index / dates.length, 0.5, 1));
   const layout = graphLayout(5, 15);
-  const ghostDates = [];
+  const ghostControls = [];
   const result = geometryTools.createSpiralBuffers(points, colors, metadata, {
     smooth, tubeRadius, preserveMonthlyGaps, layout, originYear, heightPerYear, radiusAtValue, radialSegments: sides, samplesPerMonth,
-    pointAt: (date, value) => { ghostDates.push(date); return pointAt(date, value); },
+    pointAt: (date, value) => { ghostControls.push([date, value]); return pointAt(date, value); },
   });
-  return { ...result, metadata, points, colors, layout, originYear, ghostDates };
+  return { ...result, metadata, points, colors, layout, originYear, ghostControls };
 }
 
 function assertFinite(geometry) {
@@ -295,14 +295,33 @@ test('missing months are not bridged in either layout, with smooth or straight s
   }
 });
 
-test('persistence ghost months shape the spline endpoint without becoming observations', () => {
-  const dates = [2000 + 10 / 12, 2000 + 11 / 12, 2001, 2001 + 2 / 12];
-  const result = build(dates, { smooth: true });
-  assert.deepEqual(result.ghostDates, [2001 + 1 / 12, 2001 + 3 / 12]);
-  assert.equal(result.timelineStops.length, dates.length);
-  assert.equal(result.data.at(-1).decimalYear, dates.at(-1));
-  assert.ok(result.data.at(-1).point.distanceTo(result.points.at(-1)) < 1e-9);
-  assert.equal(result.data.at(-1).displayValue, 100 + dates.length - 1);
+test('hidden control months hold the endpoint values without adding observations or filling gaps', () => {
+  const dates = [2000 + 10 / 12, 2000 + 11 / 12, 2001, 2001 + 2 / 12, 2001 + 3 / 12, 2001 + 5 / 12];
+  const values = [0.2, 0.4, 0.8, 0.4, 0.1, 0.25];
+  const { data, geometry, ghostControls, points, timelineStops } = build(dates, { smooth: true, values });
+  assert.deepEqual(ghostControls, [
+    [dates[0] - 1 / 12, values[0]], [dates[2] + 1 / 12, values[2]],
+    [dates[3] - 1 / 12, values[3]], [dates[4] + 1 / 12, values[4]]
+  ]);
+  assert.equal(timelineStops.length, dates.length);
+  timelineStops.forEach((stop, i) => {
+    const sample = data[stop / (radialSegments * 6)];
+    assert.equal(sample.decimalYear, dates[i]);
+    assert.equal(sample.displayValue, 100 + i);
+    assert.ok(sample.spiralPoint.equals(points[i]));
+  });
+  assertConnectedTriangles(geometry.layoutMorph.sourceIndex, data.map(point => ({ ...point, missing: point.spiralMissing })), false);
+});
+
+test('steady monthly values curve symmetrically at both ends without an inward dent', () => {
+  const dates = Array.from({ length: 4 }, (_, i) => 2000 + (i + 2) / 12);
+  const samplesPerMonth = 12;
+  const { data } = build(dates, { smooth: true, samplesPerMonth, values: dates.map(() => 0) });
+  const radius = ({ spiralPoint: { x, z } }) => Math.hypot(x, z);
+  for (let i = 0; i <= samplesPerMonth; i++) {
+    assert.ok(Math.abs(radius(data[i]) - radius(data.at(-1 - i))) < 1e-9);
+    assert.ok(Math.abs(radius(data[i]) - 10) < 0.02);
+  }
 });
 
 test('zero-thickness lines share tube attributes and skip gaps and unwrapped year boundaries', () => {

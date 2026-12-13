@@ -3,8 +3,10 @@ const { mkdirSync, readFileSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { chromium } = require('playwright');
+const { useLocalThree } = require('./browser-test-hooks.cjs');
 
 const output = join(tmpdir(), process.argv[2] || 'climate-tube-continuity');
+const appUrl = new URL('index.html', process.env.CLIMATE_TEST_URL || 'http://127.0.0.1:8000/');
 mkdirSync(output, { recursive: true });
 
 const hooks = `
@@ -86,11 +88,11 @@ const hooks = `
       input.dispatchEvent(new Event('input'));
       setPlaybackPosition(totalIndices);
     },
-    view(close, view = 'top') {
+    view(close, view = 'top', first = false) {
       cameraController.setView(view, { duration: 0 });
       controls.enableDamping = false;
       if (close) {
-        const point = generatedGeometryData.find(p => p.decimalYear === 1950).point;
+        const point = (first ? generatedGeometryData[0] : generatedGeometryData.find(p => p.decimalYear === 1950)).point;
         const offset = activeCamera.position.clone().sub(controls.target);
         controls.target.copy(point);
         activeCamera.position.copy(point).add(offset);
@@ -148,14 +150,15 @@ const hooks = `
   try {
     for (const [name, viewport] of Object.entries({ desktop: { width: 1280, height: 800 }, mobile: { width: 390, height: 844 } })) {
       const context = await browser.newContext({ viewport, deviceScaleFactor: name === 'mobile' ? 2 : 1, serviceWorkers: 'block' });
+      await useLocalThree(context);
       const page = await context.newPage();
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
-      await page.route('**/index.html', async route => {
+      await page.route(url => url.origin === appUrl.origin && url.pathname === appUrl.pathname, async route => {
         const response = await route.fetch();
         await route.fulfill({ response, body: (await response.text()).replace('// --- Configuration ---', hooks + '// --- Configuration ---') });
       });
-      await page.goto('http://127.0.0.1:8000/index.html');
+      await page.goto(appUrl.href);
       await page.waitForFunction(() => window.tubeTest?.ready());
       await page.evaluate(() => tubeTest.pause());
       const original = await page.evaluate(() => tubeTest.inspect());
@@ -212,6 +215,14 @@ const hooks = `
         assert.equal(caps.roughnessFactor ?? 1, 1);
         assert.ok(caps.baseColorFactor[0] < 1);
         assert.ok(primitives.every(p => !('_CAPMASK' in p.attributes)));
+      }
+      for (const dataset of name === 'desktop' ? ['arcticvolume', 'arctic', 'antarctic'] : ['arcticvolume']) {
+        await page.goto(new URL('?dataset=' + dataset, appUrl).href);
+        await page.waitForFunction(() => window.tubeTest?.ready());
+        assert.equal(await page.locator('#smoothSpiralToggle').isChecked(), true);
+        await page.evaluate(() => { tubeTest.pause(); tubeTest.view(true, 'top', true); });
+        await page.screenshot({ path: join(output, name + '-' + dataset + '-start.png') });
+        assert.ok(await page.evaluate(() => tubeTest.pixels()) > 300, dataset + ' start must be visible');
       }
       assert.deepEqual(errors, []);
       await context.close();

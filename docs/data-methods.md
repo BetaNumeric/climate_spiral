@@ -16,6 +16,10 @@ The spiral shows monthly measurements and model estimates. One turn represents a
 | Global Sea Level | [University of Colorado Sea Level Research Group](https://sealevel.colorado.edu/), [processing methods](https://sealevel.colorado.edu/data-processing-methods) | [`global-sea-level.json`](../data/global-sea-level.json) | Change in global mean sea level, mm relative to 1993 |
 | Ocean Surface pH | [Copernicus Marine / LSCE](https://data.marine.copernicus.eu/product/MULTIOBS_GLO_BGC_CARBON_SURFACE_MYNRT_015_008/description) | [`ocean-ph.json`](../data/ocean-ph.json) | Area-weighted reconstructed surface pH, total scale |
 
+## Curve Smoothing
+
+**Smooth Lines** draws a centripetal Catmull-Rom spline through the observed points of the wrapped spiral. Where the app preserves missing months, it treats each uninterrupted stretch separately. At either end of a stretch, an invisible control point one month outside it holds the nearest observed value so the curve follows the spiral's turn instead of extending a straight chord. These control points are only for drawing: they do not fill gaps, extend the timeline, or estimate measurements.
+
 ## Anomaly Coloring
 
 **Monthly Anomaly** (previously called Seasonal Anomaly) colors each source month by its value minus the mean for that same calendar month: January against January, February against February, and so on. The default reference is 1991-2020, the current [WMO standard normals period](https://wmo.int/wmo-climatological-normals). These are app-derived monthly means, not provider-published or certified climate normals. The app uses this period only when every calendar month has at least 20 distinct observed years within it; this is an app coverage policy, not an implementation of all WMO completeness rules. For shorter or sparse records, it uses each calendar month's available-record mean instead and labels the actual record range and fallback in the legend. Reference months with no values are not estimated.

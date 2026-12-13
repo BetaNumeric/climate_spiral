@@ -361,13 +361,14 @@ export function createSpiralGeometry(THREE) {
             const segments = preserveMonthlyGaps
                 ? getMonthlySegments(rawMetaData.map(point => calendarMonth(point.decimalYear) / 12))
                 : [{ start: 0, end: rawPoints.length - 1 }];
-            const curves = segments.map(segment => {
-                const lastMeta = rawMetaData[segment.end];
-                // Rendering-only persistence boundary; never sample the ghost month.
-                const ghostPoint = pointAt(lastMeta.decimalYear + 1 / 12, lastMeta.anomaly);
-                const curve = new THREE.CatmullRomCurve3([...rawPoints.slice(segment.start, segment.end + 1), ghostPoint]);
-                curve.curveType = 'centripetal';
-                return { ...segment, curve };
+            const curves = segments.map(({ start, end }) => {
+                if (start === end) return { start, end };
+                const first = rawMetaData[start], last = rawMetaData[end];
+                // Hold each boundary value for one hidden control month along the helix.
+                const before = pointAt(first.decimalYear - 1 / 12, first.anomaly);
+                const after = pointAt(last.decimalYear + 1 / 12, last.anomaly);
+                const curve = new THREE.CatmullRomCurve3([before, ...rawPoints.slice(start, end + 1), after], false, 'centripetal');
+                return { start, end, curve };
             });
             let curveIndex = 0;
 
@@ -382,8 +383,8 @@ export function createSpiralGeometry(THREE) {
                 while (curveIndex < curves.length - 1 && idxA > curves[curveIndex].end) curveIndex++;
                 const segment = curves[curveIndex];
                 const missing = floatIdx > segment.end;
-                finalPoints.push(missing ? rawPoints[idxA].clone()
-                    : segment.curve.getPoint((floatIdx - segment.start) / (segment.end - segment.start + 1)));
+                finalPoints.push(missing || alpha === 0 ? rawPoints[idxA].clone()
+                    : segment.curve.getPoint((floatIdx - segment.start + 1) / (segment.end - segment.start + 2)));
 
                 finalColors.push(new THREE.Color().lerpColors(rawColors[idxA], rawColors[idxB], alpha));
 
