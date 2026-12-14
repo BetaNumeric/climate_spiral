@@ -22,6 +22,10 @@ body { margin: 0; overflow: hidden; overscroll-behavior: none; color: white; fon
         pointer-events: none;
         z-index: 19;
     }
+
+    body:not(.embed-mode):not(.embed-full) #datasetHeader {
+        --title-top: calc(20px + env(safe-area-inset-top, 0px));
+    }
 }
 body.embed-mode { display: flex; flex-direction: column; box-sizing: border-box; overscroll-behavior: auto; }
 body.embed-full { overscroll-behavior: auto; }
@@ -387,7 +391,7 @@ img {
 }
 
 @media (max-width: 700px) {
-    body { --mobile-controls-inset: max(8px, calc(env(safe-area-inset-bottom, 0px) - 20px)); }
+    body { --mobile-controls-inset: max(8px, calc(env(safe-area-inset-bottom, 0px) - 26px)); }
 
     #bottomWrapper {
         --controls-inset: var(--mobile-controls-inset);
