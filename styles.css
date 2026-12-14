@@ -372,8 +372,10 @@ img {
 }
 
 @media (max-width: 700px) {
+    body { --mobile-controls-inset: max(8px, calc(env(safe-area-inset-bottom, 0px) - 8px)); }
+
     #bottomWrapper {
-        --controls-inset: max(8px, env(safe-area-inset-bottom, 0px));
+        --controls-inset: var(--mobile-controls-inset);
         --controls-height: 92px;
         left: 12px;
         right: 12px;
@@ -408,7 +410,7 @@ img {
     right: 0;
 }
 @media (max-width: 700px) {
-    body.embed-controls { padding-bottom: calc(44px + max(8px, env(safe-area-inset-bottom, 0px))); }
+    body.embed-controls { padding-bottom: calc(44px + var(--mobile-controls-inset)); }
 }
 
 /* Range Slider Styling */
