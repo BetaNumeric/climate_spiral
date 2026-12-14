@@ -613,6 +613,7 @@
         let spiralHeight = 0; 
         let temperatureReferenceYears = null;
         let yearSpacingMode = 'matched';
+        let yearSpacingOverride = null;
         let manualYearSpacing = DEFAULT_YEAR_SPACING;
         let resetFramingHeight = null;
         let pendingYearSpacing = null;
@@ -771,25 +772,36 @@
                 onViewChange: invalidateScene,
                 onCanvasTap: () => revealControlsOnTap?.(),
                 yearSpacing: {
-                    canAdjust: () => yearSpacingMode === 'manual',
+                    canAdjust: () => Boolean(spiralMesh),
                     adjust(delta) {
-                        if (yearSpacingMode !== 'manual') return;
-                        pendingYearSpacing = clampYearSpacing((pendingYearSpacing ?? CONFIG.heightPerYear) + delta);
+                        const current = pendingYearSpacing ?? CONFIG.heightPerYear;
+                        const spacing = clampYearSpacing(current + delta);
+                        if (spacing === current) return;
+                        if (yearSpacingMode !== 'manual') {
+                            yearSpacingOverride = yearSpacingMode;
+                            setYearSpacingMode('manual');
+                        }
+                        pendingYearSpacing = spacing;
                         requestSceneFrame();
                     },
                     beginReset() {
                         if (yearSpacingMode !== 'manual' || !spiralMesh) return null;
                         applyPendingYearSpacing();
                         const start = CONFIG.heightPerYear;
-                        const target = getYearSpacing('matched');
+                        const restoreMode = yearSpacingOverride ?? 'matched';
+                        const target = getYearSpacing(restoreMode);
                         const startFraming = getFramingHeight();
-                        const targetFraming = Math.max(getMatchedHeight(), (endYear - startYear + 1) * target);
-                        if (resetFramingHeight === null) manualYearSpacing = start;
+                        const targetHeight = (endYear - startYear + 1) * target;
+                        const targetFraming = restoreMode === 'tight' ? targetHeight : Math.max(getMatchedHeight(), targetHeight);
+                        if (resetFramingHeight === null && yearSpacingOverride === null) manualYearSpacing = start;
                         resetFramingHeight = startFraming;
                         return progress => {
                             resetFramingHeight = THREE.MathUtils.lerp(startFraming, targetFraming, progress);
                             previewYearSpacing(THREE.MathUtils.lerp(start, target, progress), false);
-                            if (progress === 1) setYearSpacingMode('matched');
+                            if (progress === 1) {
+                                yearSpacingOverride = null;
+                                setYearSpacingMode(restoreMode);
+                            }
                             updateOrthographicFrustum();
                         };
                     },
@@ -1048,8 +1060,9 @@
 
         function getFramingHeight() {
             if (resetFramingHeight !== null) return resetFramingHeight;
-            if (yearSpacingMode === 'matched') return Math.max(getMatchedHeight(), spiralHeight);
-            if (yearSpacingMode === 'tight') return spiralHeight;
+            const mode = yearSpacingOverride ?? yearSpacingMode;
+            if (mode === 'matched') return Math.max(getMatchedHeight(), spiralHeight);
+            if (mode === 'tight') return spiralHeight;
             const referenceHeight = (new Date().getUTCFullYear() - CONFIG.framingStartYear + 1) * CONFIG.heightPerYear;
             return Math.max(spiralHeight, referenceHeight);
         }
@@ -2035,7 +2048,10 @@
                     }
                     cameraController.cancelAnimation();
                     applyPendingYearSpacing();
-                    if (yearSpacingMode === 'manual' && resetFramingHeight === null) manualYearSpacing = CONFIG.heightPerYear;
+                    if (yearSpacingMode === 'manual' && resetFramingHeight === null && yearSpacingOverride === null) {
+                        manualYearSpacing = CONFIG.heightPerYear;
+                    }
+                    yearSpacingOverride = null;
                     setYearSpacingMode(input.value);
                     if (spiralMesh || yearSpacingMode === 'manual') previewYearSpacing(getYearSpacing());
                     commitYearSpacing();
@@ -2062,7 +2078,7 @@
                 const spacingChanged = yearSpacingMode !== 'manual' && getYearSpacing() !== CONFIG.heightPerYear;
                 if (!rebuild && spiralLine && !spacingChanged) {
                     spiralLine.material.linewidth = getLineWidth();
-                    if (yearSpacingMode === 'matched') updateOrthographicFrustum(undefined, true);
+                    if ((yearSpacingOverride ?? yearSpacingMode) === 'matched') updateOrthographicFrustum(undefined, true);
                     invalidateScene();
                 } else {
                     updateDataVisualization();

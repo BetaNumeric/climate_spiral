@@ -3,8 +3,10 @@ const { mkdirSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { chromium } = require('playwright');
+const { useLocalThree } = require('./browser-test-hooks.cjs');
 
 const output = join(tmpdir(), 'climate-mobile-gestures');
+const appUrl = new URL('index.html', process.env.CLIMATE_TEST_URL || 'http://127.0.0.1:8000/');
 mkdirSync(output, { recursive: true });
 const hooks = `
 window.gestureTest = {
@@ -112,6 +114,7 @@ async function cameraView(page, polar, azimuth = 0) {
       const mobile = name === 'mobile' || name === 'landscape';
       const context = await browser.newContext({ viewport, hasTouch: mobile, isMobile: mobile,
         deviceScaleFactor: mobile ? 2 : 1, serviceWorkers: 'block' });
+      await useLocalThree(context);
       const page = await context.newPage();
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
@@ -120,11 +123,12 @@ async function cameraView(page, polar, azimuth = 0) {
         await route.fulfill({ response, body: (await response.text()).replace('// --- Configuration ---',
           hooks + '// --- Configuration ---') });
       });
-      await page.goto('http://127.0.0.1:8000/index.html');
+      await page.goto(appUrl.href);
       await page.waitForFunction(() => window.gestureTest?.ready());
       await page.evaluate(() => gestureTest.prepare());
       const manual = page.locator('input[name="yearSpacingMode"][value="manual"]');
       const match = page.locator('input[name="yearSpacingMode"][value="matched"]');
+      const tight = page.locator('input[name="yearSpacingMode"][value="tight"]');
       const matchedSpacing = (await state(page)).spacing;
       assert.equal(await page.evaluate(() => matchMedia('(hover: none) and (pointer: coarse)').matches), mobile);
 
@@ -198,8 +202,11 @@ async function cameraView(page, polar, azimuth = 0) {
         await doublePrimary(page, viewport, mobile);
         await cameraView(page, Math.PI / 2);
         await manual.evaluate(input => input.click());
+        const savedManualSpacing = (await state(page)).spacing;
+        await match.evaluate(input => input.click());
         const front = await state(page);
         const stretched = await pinch(page, session, viewport, 2, 1.6, 'vertical');
+        assert.ok(await manual.isChecked(), 'A vertical side pinch temporarily overrides Match Heights');
         assert.ok(stretched.at(-1).spacing > front.spacing + 0.1);
         assert.ok(stretched.at(-1).height > front.height);
         assert.ok(stretched.every(sample => sample.mesh === front.mesh && sample.zoom === front.zoom));
@@ -220,7 +227,23 @@ async function cameraView(page, polar, azimuth = 0) {
         assert.equal(await match.isChecked(), true);
         assert.equal((await state(page)).index, front.index);
         await manual.evaluate(input => input.click());
-        assert.equal((await state(page)).spacing, wideSpacing, 'Manual spacing is retained after a reset');
+        assert.equal((await state(page)).spacing, savedManualSpacing, 'A temporary override does not replace saved Manual spacing');
+        await tight.evaluate(input => input.click());
+        const tightSpacing = (await state(page)).spacing;
+        await doublePrimary(page, viewport, mobile);
+        await cameraView(page, Math.PI / 2);
+        await pinch(page, session, viewport, 2, 1.35, 'horizontal');
+        assert.ok(await tight.isChecked(), 'A camera zoom does not override Tight Fit');
+        const tightFront = await state(page);
+        assert.ok(tightFront.zoom > front.zoom * 1.2);
+        const adjustedTight = await pinch(page, session, viewport, 2, 1.6, 'vertical');
+        assert.ok(await manual.isChecked(), 'A vertical side pinch temporarily overrides Tight Fit');
+        assert.ok(adjustedTight.at(-1).spacing > tightSpacing + 0.1);
+        assert.equal(adjustedTight.at(-1).zoom, tightFront.zoom);
+        await doublePrimary(page, viewport, mobile);
+        await cameraView(page, 0);
+        assert.ok(await tight.isChecked(), 'Double-tap restores Tight Fit, not Match Heights');
+        assert.equal((await state(page)).spacing, tightSpacing);
         await match.evaluate(input => input.click());
 
         await pinch(page, session, viewport, 2, 1.35, 'vertical');
@@ -274,12 +297,12 @@ async function cameraView(page, polar, azimuth = 0) {
         await page.click('#settingsBtn');
         await doublePrimary(page, viewport, mobile);
         await cameraView(page, Math.PI / 2);
-        await manual.evaluate(input => input.click());
         const front = await state(page);
         await page.keyboard.down('Shift');
         await page.mouse.wheel(0, -120);
         await page.keyboard.up('Shift');
         await page.waitForFunction(previous => gestureTest.state().spacing > previous, front.spacing);
+        assert.ok(await manual.isChecked(), 'Shift-scroll can override Match Heights');
         assert.equal((await state(page)).zoom, front.zoom);
         await page.mouse.wheel(0, -120);
         await page.waitForFunction(previous => gestureTest.state().zoom > previous, front.zoom);
