@@ -7,7 +7,22 @@ html, body {
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
 }
-body { margin: 0; overflow: hidden; overscroll-behavior: none; background-color: #050505; color: white; font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+html, body { background-color: #000; }
+body { margin: 0; overflow: hidden; overscroll-behavior: none; color: white; font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+#statusBarBackground { display: none; }
+
+@media (display-mode: standalone) and (max-width: 700px) and (orientation: portrait) {
+    body:not(.embed-mode):not(.embed-full) > #statusBarBackground {
+        /* An opaque, fixed edge lets iOS match the status bar to the page. */
+        display: block;
+        position: fixed;
+        inset: 0 0 auto;
+        height: calc(48px + env(safe-area-inset-top, 0px));
+        background-color: #000;
+        pointer-events: none;
+        z-index: 19;
+    }
+}
 body.embed-mode { display: flex; flex-direction: column; box-sizing: border-box; overscroll-behavior: auto; }
 body.embed-full { overscroll-behavior: auto; }
 body.embed-controls { padding-bottom: calc(60px + env(safe-area-inset-bottom, 0px)); }
@@ -372,7 +387,7 @@ img {
 }
 
 @media (max-width: 700px) {
-    body { --mobile-controls-inset: max(8px, calc(env(safe-area-inset-bottom, 0px) - 8px)); }
+    body { --mobile-controls-inset: max(8px, calc(env(safe-area-inset-bottom, 0px) - 20px)); }
 
     #bottomWrapper {
         --controls-inset: var(--mobile-controls-inset);
