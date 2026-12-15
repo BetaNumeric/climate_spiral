@@ -2,7 +2,7 @@
   "version": 1,
   "source": "Copernicus Climate Pulse / ERA5",
   "baseline": "1991-2020",
-  "through": "2026-12-11",
+  "through": "2026-12-12",
   "anomalies": [
     -0.7619,
     -0.8104,
@@ -31760,6 +31760,7 @@
     0.895,
     0.9226,
     0.9328,
-    0.9022
+    0.9066,
+    0.8901
   ]
 }
