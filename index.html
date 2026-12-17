@@ -4,9 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Climate Spiral</title>
+    <meta name="description" content="Explore global warming, sea ice, and other climate records in an interactive 3D spiral. Compare monthly changes across decades.">
+    <link rel="canonical" href="https://www.climatespiral.com/">
     <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Climate Spiral">
     <meta property="og:title" content="Climate Spiral">
-    <meta property="og:description" content="Explore global temperatures and other climate records in an interactive 3D spiral.">
+    <meta property="og:description" content="Explore global warming, sea ice, and other climate records in an interactive 3D spiral. Compare monthly changes across decades.">
     <meta property="og:url" content="https://www.climatespiral.com/">
     <meta property="og:image" content="https://raw.githubusercontent.com/BetaNumeric/climate_spiral/main/social-preview.jpg">
     <meta property="og:image:type" content="image/jpeg">
@@ -17,6 +20,14 @@
     <meta name="theme-color" content="#000000">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="Climate Spiral">
+    <script type="application/ld+json">
+        {
+            "@context": "https://schema.org",
+            "@type": "WebSite",
+            "name": "Climate Spiral",
+            "url": "https://www.climatespiral.com/"
+        }
+    </script>
     <link rel="manifest" href="./manifest.json">
     <link rel="icon" type="image/png" sizes="32x32" href="./icons/icon_32.png">
     <link rel="apple-touch-icon" href="./icons/icon_192.png">
@@ -38,7 +49,7 @@
 <body>
     <div id="statusBarBackground" aria-hidden="true"></div>
 
-    <div id="dragOverlay">Drop Data File Here</div>
+    <div id="dragOverlay" data-nosnippet>Drop Data File Here</div>
 
     <div id="infoPanel" class="panel">
         <button class="close-btn" data-target="infoPanel">×</button>
@@ -54,7 +65,7 @@
             </p>
         </div>
         
-        <div id="currentDataDisplay" style="margin-top: 15px; padding-top: 10px; border-top: 1px solid #333;">
+        <div id="currentDataDisplay" style="margin-top: 15px; padding-top: 10px; border-top: 1px solid #333;" data-nosnippet>
             <div id="infoLocation"></div>
             <div style="display:flex; justify-content:space-between; align-items:flex-end;">
                 <div>
@@ -77,7 +88,7 @@
         <div id="legendCaption"></div>
     </div>
 
-    <div id="settingsPanel" class="panel" role="region" aria-labelledby="settingsTitle">
+    <div id="settingsPanel" class="panel" role="region" aria-labelledby="settingsTitle" data-nosnippet>
         <div class="settings-header">
             <h2 id="settingsTitle">Settings</h2>
             <button class="close-btn" type="button" data-target="settingsPanel" aria-label="Close settings">×</button>
@@ -184,6 +195,13 @@
                         <label for="helpersToggle">Show Annotations</label>
                         <span class="switch">
                             <input type="checkbox" id="helpersToggle" checked>
+                            <span class="slider-switch"></span>
+                        </span>
+                    </div>
+                    <div class="setting-row">
+                        <label for="annotationsInFront">Annotations in Front</label>
+                        <span class="switch">
+                            <input type="checkbox" id="annotationsInFront" autocomplete="off">
                             <span class="slider-switch"></span>
                         </span>
                     </div>
@@ -451,7 +469,7 @@
         </div>
     </div>
 
-    <div id="videoPreviewBar" hidden role="status" aria-live="off">
+    <div id="videoPreviewBar" hidden role="status" aria-live="off" data-nosnippet>
         <span id="videoPreviewTime">0:00 / 0:00</span>
         <button id="videoPreviewStop" class="upload-label" type="button">Stop preview</button>
     </div>
@@ -461,7 +479,7 @@
         <a id="embedSource" target="_blank" rel="noopener noreferrer"></a>
         <a href="./" target="_blank" rel="noopener noreferrer">Climate Spiral</a>
     </aside>
-    <div id="embedLoadStatus" role="status" hidden></div>
+    <div id="embedLoadStatus" role="status" hidden data-nosnippet></div>
     <div id="embedViewport" hidden></div>
 
     <header id="datasetHeader" hidden>
@@ -471,10 +489,10 @@
                 <span class="chevron" aria-hidden="true"></span>
             </button>
         </h1>
-        <div id="datasetMenu" role="menu" aria-label="Datasets" hidden></div>
+        <div id="datasetMenu" role="menu" aria-label="Datasets" hidden data-nosnippet></div>
     </header>
 
-    <div id="bottomWrapper">
+    <div id="bottomWrapper" data-nosnippet>
         
         <div id="timelineContainer" class="collapsed">
             <span style="font-size:0.8rem; color:#aaa; min-width:35px;" id="timelineStart">--</span>
@@ -609,6 +627,7 @@
         let yearLabelsGroup, monthLabelsGroup; 
         let tempGridGroup, tempLabelGroup, tempVerticalGroup;
         let yearIndicatorMesh, yearIndicatorTexture, yearIndicatorContext;
+        const annotationDepthWrites = new WeakMap();
         let lastDrawnYear = -1; 
         let spiralHeight = 0; 
         let temperatureReferenceYears = null;
@@ -1514,6 +1533,21 @@
             return getActiveDisplay().referenceValues;
         }
 
+        function updateAnnotationLayer() {
+            const inFront = document.getElementById('annotationsInFront').checked;
+            for (const root of [tempGridGroup, tempVerticalGroup, tempLabelGroup, monthLabelsGroup, yearLabelsGroup, yearIndicatorMesh]) {
+                root?.traverse(object => {
+                    const { material } = object;
+                    if (!material) return;
+                    if (!annotationDepthWrites.has(material)) annotationDepthWrites.set(material, material.depthWrite);
+                    material.depthTest = !inFront;
+                    material.depthWrite = !inFront && annotationDepthWrites.get(material);
+                    const guide = root === tempGridGroup || (root === tempVerticalGroup && object.name !== 'vLabel');
+                    object.renderOrder = inFront ? (guide ? 1 : 2) : 0;
+                });
+            }
+        }
+
         function createTemperatureGrid() {
             if(tempGridGroup) { disposeHierarchy(tempGridGroup); scene.remove(tempGridGroup); }
             if(tempLabelGroup) { disposeHierarchy(tempLabelGroup); scene.remove(tempLabelGroup); }
@@ -1742,7 +1776,9 @@
             const fitTopViewSwitch = document.getElementById('fitTopViewToggle');
             fitTopView = fitTopViewSwitch.checked;
             fitTopViewSwitch.disabled = !orthoSwitch.checked;
-            const helpersSwitch = document.getElementById('helpersToggle'); 
+            const helpersSwitch = document.getElementById('helpersToggle');
+            const frontSwitch = document.getElementById('annotationsInFront');
+            frontSwitch.disabled = !helpersSwitch.checked;
             const interpSwitch = document.getElementById('interpolationToggle');
             const smoothSpiralSwitch = document.getElementById('smoothSpiralToggle');
             const datasetSelect = document.getElementById('datasetSelect');
@@ -1884,6 +1920,7 @@
             
             helpersSwitch.addEventListener('change', (e) => {
                 const visible = e.target.checked;
+                frontSwitch.disabled = !visible;
                 if(yearLabelsGroup) yearLabelsGroup.visible = visible;
                 if(monthLabelsGroup) monthLabelsGroup.visible = visible;
                 if(yearIndicatorMesh) yearIndicatorMesh.visible = visible && Boolean(spiralMesh);
@@ -1892,6 +1929,10 @@
                 if(tempVerticalGroup) tempVerticalGroup.visible = visible;
                 if(endCapMesh) endCapMesh.visible = visible;
                 updateOrthographicFrustum(undefined, true);
+                invalidateScene();
+            });
+            frontSwitch.addEventListener('change', () => {
+                updateAnnotationLayer();
                 invalidateScene();
             });
             
@@ -2358,6 +2399,7 @@
             const ringValue = getOuterRingValue(currentMaxAnomaly);
             createMonthRing(getSpiralRadius(ringValue) + CONFIG.monthLabelOffset);
             createTemperatureGrid();
+            updateAnnotationLayer();
             applyLayout();
             updateSpiralColors();
             return true;

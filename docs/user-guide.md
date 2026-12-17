@@ -24,6 +24,7 @@ Drag to rotate and scroll or pinch with two fingers to zoom. Double-click or dou
 ## View Settings
 
 - **Color By** changes the palette, not the geometry or the measured values. Choose Value, Year, Single Color, or [Monthly or Yearly Anomaly](data-methods.md#anomaly-coloring).
+- **Annotations in Front** draws the guides and labels over the spiral in the viewer and in video exports. They still fade normally as you rotate the view.
 - **3D Tube** switches between a shaded tube and an unlit line. **Line Width** applies to both. Under **Advanced**, Tube Sides and Segments per Month adjust rendering detail, not the number of observations. **Free Camera** enables right-drag to pan.
 - **Match Heights** uses Global Temperature as the height reference without compressing long records. **Tight Fit** sets each turn's rise to one line width. In a side view, use Shift + scroll or a vertically aligned two-finger pinch to adjust spacing temporarily. Double-click or double-tap restores the preset the gesture replaced. If you selected **Manual** directly, the reset returns to Match Heights.
 - **Data Source** contains manual refresh and file import.

@@ -3,12 +3,41 @@ const { mkdirSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { chromium } = require('playwright');
+const { useLocalThree } = require('./browser-test-hooks.cjs');
 
 const output = join(tmpdir(), 'climate-year-labels');
+const appUrl = new URL('index.html', process.env.CLIMATE_TEST_URL || 'http://127.0.0.1:8000/');
 mkdirSync(output, { recursive: true });
 const hooks = `
 window.yearLabelTest = {
   ready: () => Boolean(spiralMesh && timelineStops.length),
+  annotations() {
+    const result = [];
+    for (const root of [tempGridGroup, tempVerticalGroup, tempLabelGroup, monthLabelsGroup, yearLabelsGroup, yearIndicatorMesh]) {
+      root.traverse(({ material, renderOrder }) => {
+        if (material) result.push([material.depthTest, material.depthWrite, renderOrder]);
+      });
+    }
+    return result;
+  },
+  annotationPixels(baseline) {
+    drawScene();
+    const canvas = document.createElement('canvas'); canvas.width = 640; canvas.height = 480;
+    const context = canvas.getContext('2d'); context.drawImage(renderer.domElement, 0, 0, 640, 480);
+    const pixels = context.getImageData(0, 0, 640, 480).data;
+    if (baseline) { this.baseline = pixels; return; }
+    let changed = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (Math.max(Math.abs(pixels[i] - this.baseline[i]), Math.abs(pixels[i + 1] - this.baseline[i + 1]),
+          Math.abs(pixels[i + 2] - this.baseline[i + 2])) > 15) changed++;
+    }
+    return changed;
+  },
+  pauseAtEnd() {
+    setPlaybackPosition(totalIndices);
+    cameraController.setView('top', { duration: 0 });
+  },
+  rebuild() { updateDataVisualization(undefined, { recenter: false }); },
   load(data, spacing = 0.24) {
     if (isAnimating) toggleAnimation();
     cameraController.cancelAnimation();
@@ -56,6 +85,7 @@ window.yearLabelTest = {
   try {
     for (const [name, viewport] of Object.entries({ desktop: { width: 1280, height: 800 }, mobile: { width: 390, height: 844 } })) {
       const context = await browser.newContext({ viewport, serviceWorkers: 'block', isMobile: name === 'mobile', hasTouch: name === 'mobile' });
+      await useLocalThree(context);
       const page = await context.newPage();
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
@@ -63,8 +93,32 @@ window.yearLabelTest = {
         const response = await route.fetch();
         await route.fulfill({ response, body: (await response.text()).replace('// --- Configuration ---', hooks + '// --- Configuration ---') });
       });
-      await page.goto('http://127.0.0.1:8000/index.html');
+      await page.goto(appUrl.href);
       await page.waitForFunction(() => window.yearLabelTest?.ready());
+      const front = page.locator('#annotationsInFront');
+      const normalLayers = await page.evaluate(() => yearLabelTest.annotations());
+      assert.equal(await front.isChecked(), false);
+      assert.ok(normalLayers.every(([depthTest, , order]) => depthTest && order === 0));
+      await page.evaluate(() => { yearLabelTest.pauseAtEnd(); yearLabelTest.annotationPixels(true); });
+      await page.screenshot({ path: join(output, name + '-annotations-default.png') });
+      await page.locator('#settingsBtn').click();
+      await page.locator('#viewSettings > summary').click();
+      await page.locator('label[for="annotationsInFront"]').click();
+      const foregroundLayers = await page.evaluate(() => yearLabelTest.annotations());
+      assert.ok(foregroundLayers.every(([depthTest, depthWrite, order]) => !depthTest && !depthWrite && order > 0));
+      await page.locator('#settingsBtn').click();
+      assert.ok(await page.evaluate(() => yearLabelTest.annotationPixels(false)) > 30, 'Foreground guides should change the rendered spiral');
+      await page.screenshot({ path: join(output, name + '-annotations-front.png') });
+      const visible = page.locator('#helpersToggle');
+      await visible.evaluate(input => input.click());
+      assert.equal(await front.isDisabled(), true);
+      await visible.evaluate(input => input.click());
+      assert.equal(await front.isDisabled(), false);
+      assert.equal(await front.isChecked(), true);
+      await page.evaluate(() => yearLabelTest.rebuild());
+      assert.deepEqual(await page.evaluate(() => yearLabelTest.annotations()), foregroundLayers);
+      await front.evaluate(input => input.click());
+      assert.deepEqual(await page.evaluate(() => yearLabelTest.annotations()), normalLayers);
       await page.locator('input[name="yearSpacingMode"][value="manual"]').evaluate(input => input.click());
       for (const [years, expected] of [
         [[1829, 1838, 1855, 2025], Array.from({ length: 21 }, (_, i) => 1830 + i * 10)],
