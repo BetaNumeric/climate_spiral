@@ -605,7 +605,9 @@
         };
         
         const FONT_FAMILY = '"Inter", sans-serif';
+        const LABEL_TEXTURE_SCALE = 2;
         const OPACITY_FADE_THRESHOLD = 1.2;
+        const GUIDE_OUTLINE_WIDTH = 0.01;
         const LAYOUT_TRANSITION_MS = 2400;
         const MONTHS_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
         const DEFAULT_ORTHOGRAPHIC_DISTANCE = 200;
@@ -1479,8 +1481,8 @@
 
         function createYearIndicator() {
             const canvas = document.createElement('canvas');
-            canvas.width = 1024;
-            canvas.height = 512;
+            canvas.width = 1024 * LABEL_TEXTURE_SCALE;
+            canvas.height = 512 * LABEL_TEXTURE_SCALE;
             yearIndicatorContext = canvas.getContext('2d');
             
             yearIndicatorTexture = new THREE.CanvasTexture(canvas);
@@ -1508,22 +1510,22 @@
 
             if (!yearIndicatorContext) return;
             const ctx = yearIndicatorContext;
-            ctx.clearRect(0, 0, 1024, 512);
+            ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
             
             ctx.fillStyle = "#ffffff"; 
             
-            ctx.font = '360px ' + FONT_FAMILY;
+            ctx.font = (360 * LABEL_TEXTURE_SCALE) + 'px ' + FONT_FAMILY;
             
             // Fixed-width cells keep the year centered as digits change.
             const str = text.toString();
             const step = ctx.measureText("0").width;
-            const startX = 512 - ((str.length - 1) * step / 2);
+            const startX = ctx.canvas.width / 2 - ((str.length - 1) * step / 2);
             
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             
             for (let i = 0; i < str.length; i++) {
-                ctx.fillText(str[i], startX + (i * step), 256);
+                ctx.fillText(str[i], startX + (i * step), ctx.canvas.height / 2);
             }
             
             yearIndicatorTexture.needsUpdate = true;
@@ -1531,6 +1533,22 @@
         
         function getReferenceValues() {
             return getActiveDisplay().referenceValues;
+        }
+
+        function drawReferenceLabel(label, outlined) {
+            const texture = label.material.map;
+            const canvas = texture.image;
+            const ctx = canvas.getContext('2d');
+            const x = canvas.width / 2, y = canvas.height / 2;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            if (outlined) {
+                ctx.strokeStyle = '#000';
+                ctx.lineJoin = 'round';
+                ctx.lineWidth = parseFloat(ctx.font) * 0.16;
+                ctx.strokeText(label.referenceText, x, y);
+            }
+            ctx.fillText(label.referenceText, x, y);
+            texture.needsUpdate = true;
         }
 
         function updateAnnotationLayer() {
@@ -1543,9 +1561,12 @@
                     material.depthTest = !inFront;
                     material.depthWrite = !inFront && annotationDepthWrites.get(material);
                     const guide = root === tempGridGroup || (root === tempVerticalGroup && object.name !== 'vLabel');
-                    object.renderOrder = inFront ? (guide ? 1 : 2) : 0;
+                    const outline = object.name === 'ringOutline';
+                    if (outline) object.visible = inFront;
+                    object.renderOrder = inFront ? (outline ? 1 : guide ? 2 : 3) : 0;
                 });
             }
+            tempLabelGroup?.children.forEach(label => drawReferenceLabel(label, inFront));
         }
 
         function createTemperatureGrid() {
@@ -1569,31 +1590,39 @@
                 path.getPoint = (t, target = new THREE.Vector3()) => target.set(
                     r * Math.sin(t * Math.PI * 2), -2, -r * Math.cos(t * Math.PI * 2)
                 );
-                // Duplicate the January endpoint so the closed ring can open into a line.
-                const geometry = new THREE.TubeGeometry(path, 192, 0.025, 6, false);
                 const graphPath = new THREE.LineCurve3(
                     new THREE.Vector3(-monthlyLayout.width / 2, -2, monthlyLayout.center - r),
                     new THREE.Vector3(monthlyLayout.width / 2, -2, monthlyLayout.center - r)
                 );
-                const graphGeometry = new THREE.TubeGeometry(graphPath, 192, 0.025, 6, false);
-                spiralGeometry.prepareLayoutMorph(geometry, graphGeometry, vertex => Math.floor(vertex / 7) / 192,
-                    { layout: monthlyLayout, radialSegments: CONFIG.radialSegments });
-                graphGeometry.dispose();
-                const material = new THREE.MeshBasicMaterial({ color: 0x666666, transparent:true, opacity:0.3 });
-
-                const ring = new THREE.Mesh(geometry, material);
-                tempGridGroup.add(ring);
+                const rings = [];
+                for (const outline of [false, true]) {
+                    const width = 0.035 + (outline ? GUIDE_OUTLINE_WIDTH : 0);
+                    // Duplicate January so both strokes can open into a line during the morph.
+                    const geometry = new THREE.TubeGeometry(path, 192, width, 6, false);
+                    const graphGeometry = new THREE.TubeGeometry(graphPath, 192, width, 6, false);
+                    spiralGeometry.prepareLayoutMorph(geometry, graphGeometry, vertex => Math.floor(vertex / 7) / 192,
+                        { layout: monthlyLayout, radialSegments: CONFIG.radialSegments });
+                    graphGeometry.dispose();
+                    const material = new THREE.MeshBasicMaterial({ color: outline ? 0x000000 : 0x888888, transparent: true });
+                    const ring = new THREE.Mesh(geometry, material);
+                    if (outline) ring.name = 'ringOutline';
+                    rings.push(ring);
+                    tempGridGroup.add(ring);
+                }
                 
                 const canvas = document.createElement('canvas');
                 const ctx = canvas.getContext('2d');
-                canvas.width = 512; 
-                canvas.height = 256;
+                canvas.width = 512 * LABEL_TEXTURE_SCALE;
+                canvas.height = 256 * LABEL_TEXTURE_SCALE;
                 ctx.fillStyle = '#888';
-                ctx.font = display.referenceFontSize + 'px ' + FONT_FAMILY;
+                ctx.font = (display.referenceFontSize * LABEL_TEXTURE_SCALE) + 'px ' + FONT_FAMILY;
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
                 const labelText = formatReferenceValue(temp, display);
-                ctx.fillText(labelText, 256, 128);
+                rings.forEach(ring => {
+                    ring.labelGapWidth = ctx.measureText(labelText).width * 6 / canvas.width + 0.5;
+                    ring.referenceRadius = r;
+                });
                 
                 const texture = new THREE.CanvasTexture(canvas);
                 texture.minFilter = THREE.LinearFilter;
@@ -1608,15 +1637,30 @@
                 mesh.position.set(Math.cos(labelAngle)*r, -1.9, Math.sin(labelAngle)*r);
                 mesh.rotation.x = -Math.PI / 2;
                 mesh.referenceRadius = r;
+                mesh.referenceText = labelText;
                 
                 tempLabelGroup.add(mesh);
 
-                const vertGeo = new THREE.CylinderGeometry(0.03, 0.03, 1, 8);
+                const sideCanvas = document.createElement('canvas');
+                sideCanvas.width = canvas.width;
+                sideCanvas.height = canvas.height;
+                const sideContext = sideCanvas.getContext('2d');
+                sideContext.font = ctx.font;
+                sideContext.fillStyle = ctx.fillStyle;
+                sideContext.textAlign = ctx.textAlign;
+                sideContext.textBaseline = ctx.textBaseline;
+                sideContext.fillText(labelText, sideCanvas.width / 2, sideCanvas.height / 2);
+                const sideTexture = new THREE.CanvasTexture(sideCanvas);
+                sideTexture.minFilter = texture.minFilter;
+                sideTexture.magFilter = texture.magFilter;
+                sideTexture.anisotropy = texture.anisotropy;
+                const vertGeo = new THREE.CylinderGeometry(0.042, 0.042, 1, 8);
                 for (const side of [1, -1]) {
                     const line = new THREE.Mesh(vertGeo, new THREE.MeshBasicMaterial({
-                        color: 0x666666, transparent: true, opacity: 0, depthWrite: false
+                        color: 0x888888, transparent: true, opacity: 0, depthWrite: false
                     }));
                     const label = new THREE.Mesh(geometryPlane, meshMat.clone());
+                    label.material.map = sideTexture;
                     label.material.depthWrite = false;
                     label.material.opacity = 0;
                     label.name = 'vLabel';
@@ -1638,9 +1682,6 @@
             tempLabelGroup.rotation.y = azimuth;
             
             tempLabelGroup.children.forEach(c => c.material.opacity = inverseOpacity * 0.6);
-            tempGridGroup.children.forEach(c => {
-                 if(c.material) c.material.opacity = inverseOpacity * 0.3;
-            });
 
             scene.add(tempGridGroup);
             scene.add(tempLabelGroup);
@@ -2427,14 +2468,14 @@
 
                 const canvas = document.createElement('canvas');
                 const ctx = canvas.getContext('2d');
-                canvas.width = 512; 
-                canvas.height = 256;
+                canvas.width = 512 * LABEL_TEXTURE_SCALE;
+                canvas.height = 256 * LABEL_TEXTURE_SCALE;
                 
                 ctx.fillStyle = '#888'; 
-                ctx.font = '100px ' + FONT_FAMILY; 
+                ctx.font = (100 * LABEL_TEXTURE_SCALE) + 'px ' + FONT_FAMILY;
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
-                ctx.fillText(month, 256, 128);
+                ctx.fillText(month, canvas.width / 2, canvas.height / 2);
 
                 const texture = new THREE.CanvasTexture(canvas);
                 texture.minFilter = THREE.LinearFilter;
@@ -2541,7 +2582,7 @@
                     const primary = child.guideSide === 1;
                     const merge = mergeMix * (1 - (primary ? primaryClearance : secondaryClearance));
                     child.material.opacity = (primary ? primaryOpacity : secondaryOpacity)
-                        * (child.name === 'vLabel' ? 0.6 : 0.4)
+                        * 0.6
                         * (1 - merge * (primary ? 1 - preferPrimary : preferPrimary));
                 }
             }
@@ -2808,13 +2849,13 @@
         function addYearLabel(year, radius) {
             const canvas = document.createElement('canvas');
             const ctx = canvas.getContext('2d');
-            canvas.width = 512;
-            canvas.height = 256;
+            canvas.width = 512 * LABEL_TEXTURE_SCALE;
+            canvas.height = 256 * LABEL_TEXTURE_SCALE;
             ctx.fillStyle = '#eee';
-            ctx.font = '120px ' + FONT_FAMILY; 
+            ctx.font = (120 * LABEL_TEXTURE_SCALE) + 'px ' + FONT_FAMILY;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(year, 256, 128);
+            ctx.fillText(year, canvas.width / 2, canvas.height / 2);
 
             const texture = new THREE.CanvasTexture(canvas);
             texture.minFilter = THREE.LinearFilter;
@@ -3051,11 +3092,20 @@
             updateMonthLabels(azimuthAngle, inverseOpacity);
             updateVerticalGuides(azimuthAngle, opacityFade);
             
-            if(tempGridGroup) {
-                tempGridGroup.children.forEach(child => {
-                     if(child.material) child.material.opacity = inverseOpacity * 0.3;
-                });
-            }
+            tempGridGroup?.children.forEach(child => {
+                child.material.opacity = inverseOpacity * 0.6;
+                const gap = child.labelGapWidth * (1 - layoutMix);
+                const angle = Math.PI / 4 - azimuthAngle;
+                const halfGap = gap / (2 * Math.max(child.referenceRadius, 0.001));
+                const geometry = child.geometry;
+                geometry.index.array.set(geometry.layoutMorph.sourceIndex);
+                for (let segment = 0; segment < 192; segment++) {
+                    const theta = (segment + 0.5) / 192 * Math.PI * 2 - Math.PI / 2;
+                    const delta = Math.atan2(Math.sin(theta - angle), Math.cos(theta - angle));
+                    if (gap > 0 && Math.abs(delta) <= halfGap) geometry.index.array.fill(0, segment * 36, (segment + 1) * 36);
+                }
+                geometry.index.needsUpdate = true;
+            });
             
             if(tempLabelGroup) {
                  tempLabelGroup.rotation.y = azimuthAngle * (1 - layoutMix);

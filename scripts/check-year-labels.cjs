@@ -11,6 +11,19 @@ mkdirSync(output, { recursive: true });
 const hooks = `
 window.yearLabelTest = {
   ready: () => Boolean(spiralMesh && timelineStops.length),
+  textureSizes() {
+    const sizes = root => root.children.map(label => {
+      const { width, height } = label.material.map.image;
+      return [width, height];
+    });
+    return { months: sizes(monthLabelsGroup), years: sizes(yearLabelsGroup), values: sizes(tempLabelGroup),
+      center: [yearIndicatorTexture.image.width, yearIndicatorTexture.image.height] };
+  },
+  zoomIn() {
+    activeCamera.zoom = 6;
+    activeCamera.updateProjectionMatrix();
+    drawScene();
+  },
   annotations() {
     const result = [];
     for (const root of [tempGridGroup, tempVerticalGroup, tempLabelGroup, monthLabelsGroup, yearLabelsGroup, yearIndicatorMesh]) {
@@ -19,6 +32,37 @@ window.yearLabelTest = {
       });
     }
     return result;
+  },
+  referenceOutlines(side = false) {
+    const labels = side ? tempVerticalGroup.children.filter(label => label.name === 'vLabel') : tempLabelGroup.children;
+    return labels.map(label => {
+      const { map } = label.material;
+      const canvas = map.image;
+      const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+      let dark = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i + 3] > 128 && pixels[i] < 48) dark++;
+      }
+      const sideCopies = tempVerticalGroup.children.filter(node => node.material.map === map).length;
+      return { dark, sideCopies };
+    });
+  },
+  guideOutlines() {
+    drawScene();
+    return tempVerticalGroup.children.filter(object => object.name !== 'vLabel').map(object => ({
+      children: object.children.length, opacity: object.material.opacity,
+      color: object.material.color.getHex(), radius: object.geometry.parameters.radiusTop
+    }));
+  },
+  ringOutlines() {
+    drawScene();
+    return tempGridGroup.children.filter(ring => ring.name === 'ringOutline').map(ring => {
+      const guide = tempGridGroup.children.find(node => node !== ring && node.referenceRadius === ring.referenceRadius);
+      return { visible: ring.visible, color: ring.material.color.getHex(),
+        extraWidth: ring.geometry.parameters.radius - guide.geometry.parameters.radius,
+        sameGap: ring.geometry.index.array.every((value, i) => value === guide.geometry.index.array[i]),
+        behindLine: ring.renderOrder < guide.renderOrder };
+    });
   },
   annotationPixels(baseline) {
     drawScene();
@@ -95,20 +139,51 @@ window.yearLabelTest = {
       });
       await page.goto(appUrl.href);
       await page.waitForFunction(() => window.yearLabelTest?.ready());
+      const sizes = await page.evaluate(() => yearLabelTest.textureSizes());
+      for (const labels of [sizes.months, sizes.years, sizes.values]) {
+        assert.ok(labels.length > 0);
+        labels.forEach(size => assert.deepEqual(size, [1024, 512]));
+      }
+      assert.deepEqual(sizes.center, [2048, 1024]);
       const front = page.locator('#annotationsInFront');
       const normalLayers = await page.evaluate(() => yearLabelTest.annotations());
+      const normalOutlines = await page.evaluate(() => yearLabelTest.referenceOutlines());
       assert.equal(await front.isChecked(), false);
       assert.ok(normalLayers.every(([depthTest, , order]) => depthTest && order === 0));
+      assert.ok(normalOutlines.length > 0 && normalOutlines.every(({ dark, sideCopies }) => dark === 0 && sideCopies === 0));
+      const normalSideLabels = await page.evaluate(() => yearLabelTest.referenceOutlines(true));
+      assert.ok(normalSideLabels.every(({ dark, sideCopies }) => dark === 0 && sideCopies === 2));
       await page.evaluate(() => { yearLabelTest.pauseAtEnd(); yearLabelTest.annotationPixels(true); });
+      const defaultGuides = await page.evaluate(() => yearLabelTest.guideOutlines());
+      assert.ok(defaultGuides.length > 0 && defaultGuides.every(guide => guide.children === 0 && guide.radius === 0.042));
+      const defaultRings = await page.evaluate(() => yearLabelTest.ringOutlines());
+      assert.ok(defaultRings.length > 0 && defaultRings.every(ring => !ring.visible));
       await page.screenshot({ path: join(output, name + '-annotations-default.png') });
       await page.locator('#settingsBtn').click();
       await page.locator('#viewSettings > summary').click();
       await page.locator('label[for="annotationsInFront"]').click();
       const foregroundLayers = await page.evaluate(() => yearLabelTest.annotations());
       assert.ok(foregroundLayers.every(([depthTest, depthWrite, order]) => !depthTest && !depthWrite && order > 0));
+      const foregroundOutlines = await page.evaluate(() => yearLabelTest.referenceOutlines());
+      assert.ok(foregroundOutlines.every(({ dark, sideCopies }) => dark > 100 && sideCopies === 0));
+      assert.deepEqual(await page.evaluate(() => yearLabelTest.referenceOutlines(true)), normalSideLabels);
+      assert.ok((await page.evaluate(() => yearLabelTest.ringOutlines())).every(ring => ring.visible
+        && ring.color === 0 && ring.extraWidth < 0.011 && ring.sameGap && ring.behindLine));
       await page.locator('#settingsBtn').click();
       assert.ok(await page.evaluate(() => yearLabelTest.annotationPixels(false)) > 30, 'Foreground guides should change the rendered spiral');
       await page.screenshot({ path: join(output, name + '-annotations-front.png') });
+      await page.evaluate(() => yearLabelTest.zoomIn());
+      await page.screenshot({ path: join(output, name + '-labels-zoomed.png') });
+      await page.evaluate(() => yearLabelTest.pauseAtEnd());
+      await page.evaluate(() => yearLabelTest.view(false, Math.PI / 2));
+      const outlinedGuides = await page.evaluate(() => yearLabelTest.guideOutlines());
+      assert.ok(outlinedGuides.every(guide => guide.color === 0x888888 && guide.children === 0 && guide.radius === 0.042));
+      assert.ok(outlinedGuides.some(guide => guide.opacity > 0.5));
+      await page.screenshot({ path: join(output, name + '-guides-front.png') });
+      await page.evaluate(() => yearLabelTest.view(true, Math.PI / 2));
+      await page.screenshot({ path: join(output, name + '-guides-unwrapped.png') });
+      await page.evaluate(() => { yearLabelTest.view(false, 0.001); yearLabelTest.pauseAtEnd(); });
+      assert.ok((await page.evaluate(() => yearLabelTest.guideOutlines())).every(guide => guide.opacity < 0.01));
       const visible = page.locator('#helpersToggle');
       await visible.evaluate(input => input.click());
       assert.equal(await front.isDisabled(), true);
@@ -117,8 +192,12 @@ window.yearLabelTest = {
       assert.equal(await front.isChecked(), true);
       await page.evaluate(() => yearLabelTest.rebuild());
       assert.deepEqual(await page.evaluate(() => yearLabelTest.annotations()), foregroundLayers);
+      assert.deepEqual(await page.evaluate(() => yearLabelTest.referenceOutlines()), foregroundOutlines);
+      assert.deepEqual(await page.evaluate(() => yearLabelTest.referenceOutlines(true)), normalSideLabels);
       await front.evaluate(input => input.click());
       assert.deepEqual(await page.evaluate(() => yearLabelTest.annotations()), normalLayers);
+      assert.deepEqual(await page.evaluate(() => yearLabelTest.referenceOutlines()), normalOutlines);
+      assert.ok((await page.evaluate(() => yearLabelTest.guideOutlines())).every(guide => guide.children === 0));
       await page.locator('input[name="yearSpacingMode"][value="manual"]').evaluate(input => input.click());
       for (const [years, expected] of [
         [[1829, 1838, 1855, 2025], Array.from({ length: 21 }, (_, i) => 1830 + i * 10)],
