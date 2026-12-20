@@ -3,7 +3,7 @@ import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from '
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { chooseSecondaryDataset, previousSecondaryDataset, chooseReadmeCameraPaths, getReadmePreviewTime,
-  readmeVideoBitrate } from './readme-video.mjs';
+  readmeVideoBitrate, updateEmbeddedPreview } from './readme-video.mjs';
 import { configureReadmeVideo } from './configure-readme-video.mjs';
 import { selectBrowserDataset } from './browser-dataset.mjs';
 import browserTestHooks from './browser-test-hooks.cjs';
@@ -47,7 +47,7 @@ async function checkDecodedFrame(page, cameraPath) {
     canvas.height = video.videoHeight;
     const context = canvas.getContext('2d', { willReadFrequently: true });
     const results = [];
-    let poster;
+    let poster, embeddedPreview;
     const times = [Math.min(2, video.duration / 2), Math.max(0, video.duration - 0.3)];
     if (previewTime !== null) times.push(previewTime);
     for (const time of new Set(times)) {
@@ -72,9 +72,14 @@ async function checkDecodedFrame(page, cameraPath) {
         paint.drawImage(canvas, scene.x, scene.y, scene.width, scene.height,
           (image.width - scaledWidth) / 2, 0, scaledWidth, image.height);
         poster = image.toDataURL('image/jpeg', 0.93).split(',')[1];
+        const thumbnail = document.createElement('canvas');
+        thumbnail.width = thumbnail.height = 360;
+        const left = (image.width - image.height) / 2;
+        thumbnail.getContext('2d').drawImage(image, left, 0, image.height, image.height, 0, 0, 360, 360);
+        embeddedPreview = thumbnail.toDataURL('image/jpeg', 0.62);
       }
     }
-    return { width: video.videoWidth, height: video.videoHeight, duration: video.duration, visiblePixels: results, poster };
+    return { width: video.videoWidth, height: video.videoHeight, duration: video.duration, visiblePixels: results, poster, embeddedPreview };
   }, { previewTime, scene: getVideoLayout(1920, 1080, true).scene });
 }
 
@@ -115,15 +120,19 @@ async function renderDataset(browser, datasetKey, cameraPath) {
     await page.click('#videoExportBtn');
     const download = await downloadPromise;
     await page.waitForFunction(() => document.getElementById('videoExportStatus').textContent === 'Download started.');
-    const { poster, ...preview } = await checkDecodedFrame(page, datasetKey === 'temperature' ? cameraPath : null);
+    const { poster, embeddedPreview, ...preview } = await checkDecodedFrame(page, datasetKey === 'temperature' ? cameraPath : null);
     if (preview.width !== 1920 || preview.height !== 1080 || preview.duration < 2
         || preview.visiblePixels.some(count => count < 1000) || errors.length) {
       throw new Error(`Invalid ${datasetKey} render: ${JSON.stringify({ preview, errors })}`);
     }
     if (datasetKey === 'temperature') {
-      if (!poster) throw new Error('The global temperature render did not produce a preview image.');
+      if (!poster || !embeddedPreview) throw new Error('The global temperature render did not produce both previews.');
+      const { html, worker } = updateEmbeddedPreview(
+        readFileSync('index.html', 'utf8'), readFileSync('service-worker.js', 'utf8'), embeddedPreview);
       writeFileSync('social-preview.jpg', Buffer.from(poster, 'base64'));
-      console.log('Saved social-preview.jpg.');
+      writeFileSync('index.html', html);
+      writeFileSync('service-worker.js', worker);
+      console.log('Updated the social preview and the embedded backup.');
     }
     if (previewOnly) return;
 

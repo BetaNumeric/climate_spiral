@@ -1,6 +1,21 @@
-import { randomInt } from 'node:crypto';
+import { createHash, randomInt } from 'node:crypto';
 import { DEFAULT_VIDEO_MOVE_SECONDS, DEFAULT_VIDEO_PAUSE_SECONDS, getVideoFramePlan, VIDEO_EXPORT_FPS } from '../video-export.mjs';
 import { getDatasetByKey } from '../datasets.mjs';
+
+export function updateEmbeddedPreview(html, worker, dataUrl) {
+  const image = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/;
+  const jpeg = dataUrl.match(image);
+  if (!jpeg || !jpeg[1].startsWith('/9j/') || jpeg[1].length > 32_000) {
+    throw new Error('Expected a compact JPEG for the embedded preview.');
+  }
+  const imageAttribute = /(?<=\sdata-backup=")data:image\/jpeg;base64,[A-Za-z0-9+/=]+(?=")/g;
+  const revision = /(?<=const PREVIEW_CACHE_REVISION = ")[a-z0-9]+(?=";)/g;
+  if ([...html.matchAll(imageAttribute)].length !== 1 || [...worker.matchAll(revision)].length !== 1) {
+    throw new Error('Could not locate the embedded preview and its cache revision.');
+  }
+  const version = createHash('sha256').update(dataUrl).digest('hex').slice(0, 12);
+  return { html: html.replace(imageAttribute, dataUrl), worker: worker.replace(revision, version) };
+}
 
 export function chooseReadmeCameraPaths(pick = randomInt) {
   const sequences = [

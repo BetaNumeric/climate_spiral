@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chooseSecondaryDataset, previousSecondaryDataset, updateReadmeVideos, videoMonth,
+import { chooseSecondaryDataset, previousSecondaryDataset, updateReadmeVideos, updateEmbeddedPreview, videoMonth,
   SECONDARY_DATASETS, chooseReadmeCameraPaths, getReadmePreviewTime, readmeVideoBitrate } from '../scripts/readme-video.mjs';
 import { DEFAULT_VIDEO_MOVE_SECONDS, DEFAULT_VIDEO_PAUSE_SECONDS, getVideoFramePlan, getVideoFrameTiming,
   VIDEO_EXPORT_FPS } from '../video-export.mjs';
@@ -15,6 +15,18 @@ https://github.com/user-attachments/assets/2222
 <!-- README_VIDEO_BOTTOM_END -->
 Footer.
 `;
+
+test('refreshing the embedded preview updates its offline cache revision deterministically', () => {
+  const html = '<img data-backup="data:image/jpeg;base64,/9j/AAAA">';
+  const worker = 'const PREVIEW_CACHE_REVISION = "initial";';
+  const image = 'data:image/jpeg;base64,/9j/BBBB';
+  const updated = updateEmbeddedPreview(html, worker, image);
+  assert.equal(updated.html, `<img data-backup="${image}">`);
+  assert.match(updated.worker, /const PREVIEW_CACHE_REVISION = "[0-9a-f]{12}";/);
+  assert.deepEqual(updateEmbeddedPreview(updated.html, updated.worker, image), updated);
+  assert.throws(() => updateEmbeddedPreview(html + html, worker, image), /locate/);
+  assert.throws(() => updateEmbeddedPreview(html, worker, 'data:image/png;base64,abc'), /compact JPEG/);
+});
 
 test('README videos use both requested camera paths, randomly swapping their slots', () => {
   const paths = chooseReadmeCameraPaths(() => 0);

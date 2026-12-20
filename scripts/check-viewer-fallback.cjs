@@ -127,10 +127,12 @@ async function expectFallback(page, message, hasPreview = true) {
         });
         await check(browser, mobile, async page => {
             await page.route('**/styles.css', route => route.fulfill({ status: 503 }));
-            await page.route('**/social-preview.jpg', route => route.fulfill({ status: 404 }));
+            await page.route('**/vendor/three/three.mjs', route => route.fulfill({ status: 503 }));
+            await page.route('**/social-preview.jpg', route => route.fulfill({ status: 503 }));
             await page.goto(appUrl.href);
-            await expectFallback(page, 'Interactive view could not load.', false);
-            assert(!await page.locator('#viewerFallbackCaption').isVisible());
+            await expectFallback(page, 'Interactive view could not load.');
+            assert.match(await page.locator('#viewerFallbackImage').getAttribute('src'), /^data:image\/jpeg;base64,/);
+            assert.equal(await page.locator('#viewerFallbackCaption').textContent(), 'Global Temperature · Example preview');
             assert(!await page.locator('#settingsBtn').isVisible());
             assert.equal(await page.locator('canvas').count(), 0);
             assert.equal(await page.locator('body').evaluate(body => getComputedStyle(body).backgroundColor), 'rgb(0, 0, 0)');
