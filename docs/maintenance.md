@@ -2,7 +2,7 @@
 
 ## Local Development
 
-Serve the project with `python -m http.server 8000 --bind 127.0.0.1` and open [the local app](http://127.0.0.1:8000/). There is no build step. The renderer is served with the app; the optional web font falls back to system fonts. If the renderer cannot start, the default page can show `social-preview.jpg` instead.
+Serve the project with `python -m http.server 8000 --bind 127.0.0.1` and open [the local app](http://127.0.0.1:8000/). There is no build step. The app serves its renderer and font locally. A loading indicator stays visible until the first spiral frame; if the default viewer cannot start or load its data, it can show `social-preview.jpg` instead.
 
 - `index.html` holds the markup and coordinates the scene. `styles.css` handles layout. `camera-controller.mjs`, `keyboard-shortcuts.mjs`, and `timeline-controls.mjs` handle interaction. Playback is saved by observation date and fractional progress to the next observation, not by mesh index.
 - `datasets.mjs` registers datasets, sources, parsers and capabilities. `dataset-loader.mjs` cancels superseded requests and validates input before replacing a loaded record. Same-dataset failures keep the previous record. Sea ice CSVs use the vendored [d3-dsv parser](../vendor/d3-dsv/README.md).
@@ -10,6 +10,7 @@ Serve the project with `python -m http.server 8000 --bind 127.0.0.1` and open [t
 - `spiral-geometry.mjs` builds the curve, joins, gaps and layout morph. `spiral-line.mjs` renders wide lines in world units. Sync the line buffers before the first render after a settings change.
 - `service-worker.js` installs the HTML and required modules together. **Bump the cache version when changing app files** and add new static imports to `CORE_ASSETS`. Data requests use the network first, with cached fallback offline and for HTTP 408, 429 and server errors.
 - `vendor/three/` contains the pinned Three.js release and its required add-ons. After updating the npm pin, run `node scripts/vendor-three.mjs` to refresh these files. The script rewrites the add-on imports so browsers can load them without a CDN or import map.
+- `vendor/inter/` contains [Inter v4.1](https://github.com/rsms/inter/tree/v4.1/docs/font-files) and its SIL Open Font License. If the font cannot load, the app uses system fonts.
 
 ## Testing
 
@@ -130,7 +131,7 @@ The video updater relies on the exact `README_VIDEO_TOP_*`, `README_VIDEO_BOTTOM
 
 ## Model and SVG Export
 
-`model-export.mjs` exports the full current layout using base colors. The cloned geometry excludes playback state, and the model retains provisional endpoint and Berkeley attribution metadata. Tubes use separate wall and cap materials. Thin lines export as glTF line segments whose width depends on the viewer.
+`model-export.mjs` and its Three.js GLTF add-ons load on the first model export, so the first export needs a connection unless they are already cached. The export uses the full current layout and base colors. The cloned geometry excludes playback state, and the model retains provisional endpoint and Berkeley attribution metadata. Tubes use separate wall and cap materials. Thin lines export as glTF line segments whose width depends on the viewer.
 
 `svg-export.mjs` creates an editable top-down spiral using sampled coordinates, base colors and the final observation's legend. Contiguous strokes of the same color merge, but missing observations remain gaps. Text and source metadata are escaped with XML DOM APIs.
 

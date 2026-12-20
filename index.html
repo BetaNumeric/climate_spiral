@@ -32,20 +32,25 @@
     <link rel="icon" type="image/png" sizes="32x32" href="./icons/icon_32.png">
     <link rel="apple-touch-icon" href="./icons/icon_192.png">
     
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
-
+    <link rel="preload" href="./vendor/inter/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="./styles.css">
+    <noscript><style>
+        #viewerLoadingBar, #viewerFallbackStatus { display: none; }
+        #viewerFallback noscript { display: contents; }
+    </style></noscript>
 </head>
 <body>
     <div id="statusBarBackground" aria-hidden="true"></div>
-    <figure id="viewerFallback">
-        <img id="viewerFallbackImage" src="./social-preview.jpg" alt="" width="1200" height="630"
+    <figure id="viewerFallback" class="is-loading">
+        <img id="viewerFallbackImage" hidden alt="" width="1200" height="630"
             onerror="this.setAttribute('data-unavailable', '')">
-        <figcaption id="viewerFallbackCaption">Global Temperature · Static preview</figcaption>
-        <p id="viewerFallbackStatus" role="status" data-nosnippet></p>
-        <noscript><p>JavaScript is required for the interactive view.</p></noscript>
+        <figcaption id="viewerFallbackCaption" hidden>Global Temperature · Static preview</figcaption>
+        <span id="viewerLoadingBar" aria-hidden="true"></span>
+        <p id="viewerFallbackStatus" role="status" data-nosnippet>Loading spiral...</p>
+        <noscript>
+            <img src="./social-preview.jpg" alt="Global Temperature spiral" width="1200" height="630">
+            <p>JavaScript is required for the interactive view.</p>
+        </noscript>
     </figure>
 
     <div id="dragOverlay" data-nosnippet>Drop Data File Here</div>
@@ -576,12 +581,29 @@
 
     <script>
         const previewParams = new URLSearchParams(location.search);
-        if (previewParams.has('embed') || (previewParams.has('dataset') && previewParams.get('dataset') !== 'temperature')) {
-            document.getElementById('viewerFallbackImage').hidden = true;
-            document.getElementById('viewerFallbackCaption').hidden = true;
+        const defaultSpiralPreview = !previewParams.has('embed')
+            && (!previewParams.has('dataset') || previewParams.get('dataset') === 'temperature');
+        let viewerOverlayState = { message: 'Loading spiral...', loading: true };
+
+        function setViewerOverlay({ message = '', loading = false, preview = false } = {}) {
+            viewerOverlayState = { message, loading, preview };
+            const panel = document.getElementById('viewerFallback');
+            const image = document.getElementById('viewerFallbackImage');
+            if (preview && !image.hasAttribute('src')) image.src = './social-preview.jpg';
+            image.hidden = !preview;
+            document.getElementById('viewerFallbackCaption').hidden = !preview;
+            document.getElementById('viewerLoadingBar').hidden = !loading;
+            document.getElementById('viewerFallbackStatus').textContent = message;
+            panel.classList.toggle('is-loading', loading);
+            panel.hidden = !message;
+        }
+
+        function showViewerStartupError() {
+            setViewerOverlay({ message: 'Interactive view could not load.', preview: defaultSpiralPreview });
         }
     </script>
-    <script type="module" onerror="document.getElementById('viewerFallbackStatus').textContent = 'Interactive view could not load.'">
+    <script nomodule>showViewerStartupError();</script>
+    <script type="module" onerror="showViewerStartupError()">
         import * as THREE from './vendor/three/three.mjs';
         import { createCameraController, setOrthographicFrame } from './camera-controller.mjs';
         import { setupKeyboardShortcuts } from './keyboard-shortcuts.mjs';
@@ -594,7 +616,6 @@
             getYearColorFraction, getSpiralColorDisplay, getYearlyCoverageCaption, sampleColorStops, recolorSpiral,
             updateSpiralHighlight } from './spiral-colors.mjs';
         import { OrbitControls } from './vendor/three/OrbitControls.mjs';
-        import { exportModel } from './model-export.mjs';
         import { createSpiralSvg } from './svg-export.mjs';
         import { calendarYear, layoutEase, graphLayout, unrollPolar, unrollFrame, areAdjacentMonths,
             monthLabelOpacity, graphYearLabelOffset, verticalGuidePosition, fitTopHalfHeight, matchedYearSpacing,
@@ -713,6 +734,7 @@
         let frameRequest = null;
         let sceneDirty = false;
         let graphicsContextLost = false;
+        let modelExportInProgress = false;
         let fitTopView;
         let drawnCamera = null, drawnZoom = 0;
         const drawnPosition = new THREE.Vector3(), drawnRotation = new THREE.Quaternion();
@@ -753,7 +775,7 @@
                 return true;
             },
             onStatus: updateDataStatus,
-            onBundledError: message => { if (!compactEmbed && !spiralMesh) showViewerFallback(message); },
+            onBundledError: message => { if (!spiralMesh) showViewerFallback(message); },
             onSource: updateSourceLabel,
             localData: {
                 activate: () => localControls.activate(),
@@ -778,7 +800,7 @@
             init();
             clearDataVisualization();
             document.getElementById('bottomWrapper').removeAttribute('inert');
-            datasetLoader.loadBundled(startupLocal ? { loadLocalSnapshot: signal => fetchEmbedLocation(startupLocal, signal) } : undefined);
+            loadViewerDataset(startupLocal ? { loadLocalSnapshot: signal => fetchEmbedLocation(startupLocal, signal) } : undefined);
         } catch (error) {
             if (frameRequest !== null) cancelAnimationFrame(frameRequest);
             frameRequest = null;
@@ -787,13 +809,16 @@
             console.error('Climate Spiral could not start:', error);
         }
 
+        function loadViewerDataset(options) {
+            if (currentDatasetKey === 'local' && !options?.loadLocalSnapshot) setViewerOverlay();
+            else if (!viewerOverlayState.loading) setViewerOverlay({ message: 'Loading spiral...', loading: true });
+            return datasetLoader.loadBundled(options);
+        }
+
         function showViewerFallback(message) {
-            const showPreview = !embed && currentDatasetKey === 'temperature'
+            const preview = !embed && currentDatasetKey === 'temperature'
                 && (!datasetLoader.current || datasetLoader.current.source === 'Local Data');
-            document.getElementById('viewerFallbackImage').hidden = !showPreview;
-            document.getElementById('viewerFallbackCaption').hidden = !showPreview;
-            document.getElementById('viewerFallbackStatus').textContent = message;
-            document.getElementById('viewerFallback').hidden = false;
+            setViewerOverlay({ message, preview });
         }
 
         function init() {
@@ -937,20 +962,17 @@
 
             window.addEventListener('resize', onWindowResize);
             if (embedViewport && 'ResizeObserver' in window) new ResizeObserver(onWindowResize).observe(embedViewport);
-            const fallback = document.getElementById('viewerFallback');
-            const fallbackStatus = document.getElementById('viewerFallbackStatus');
             const graphicsRecoveryMessage = '3D view paused while graphics recover.';
             let statusBeforeLoss;
             renderer.domElement.addEventListener('webglcontextlost', () => {
                 graphicsContextLost = true;
-                statusBeforeLoss = fallback.hidden ? null : fallbackStatus.textContent;
+                statusBeforeLoss = viewerOverlayState;
                 showViewerFallback(graphicsRecoveryMessage);
             });
             renderer.domElement.addEventListener('webglcontextrestored', () => {
                 graphicsContextLost = false;
-                if (!spiralMesh && fallbackStatus.textContent === graphicsRecoveryMessage) {
-                    fallback.hidden = statusBeforeLoss === null;
-                    fallbackStatus.textContent = statusBeforeLoss ?? '';
+                if (!spiralMesh && viewerOverlayState.message === graphicsRecoveryMessage) {
+                    setViewerOverlay(statusBeforeLoss);
                 }
                 invalidateScene();
             });
@@ -1469,18 +1491,30 @@
         }
 
         async function exportGLTF() {
-            if (!spiralMesh || videoController.isBusy) return;
+            if (!spiralMesh || videoController.isBusy || modelExportInProgress) return;
+            const mesh = spiralMesh;
             const status = document.getElementById('fileExportStatus');
-            status.textContent = '';
+            modelExportInProgress = true;
+            updatePlaybackButtonAvailability();
+            status.textContent = 'Preparing model...';
             try {
+                const { exportModel } = await import('./model-export.mjs');
+                if (spiralMesh !== mesh || videoController.isBusy) {
+                    status.textContent = 'Model export cancelled.';
+                    return;
+                }
                 finishLayoutTransition();
                 const model = await exportModel({
                     mesh: spiralMesh, line: spiralLine, capDiffuse: TUBE_CAP_DIFFUSE,
                     provisionalTip, sourceLabel: getActiveDataset().sourceLabel, localSnapshot
                 });
                 downloadFile(model, 'climate-spiral.glb');
+                status.textContent = '';
             } catch (error) {
                 status.textContent = 'Model export failed: ' + error.message;
+            } finally {
+                modelExportInProgress = false;
+                updatePlaybackButtonAvailability();
             }
         }
 
@@ -2081,7 +2115,7 @@
                 clearDataVisualization(nextDatasetKey);
                 syncDatasetControls();
                 applyDatasetUI();
-                datasetLoader.loadBundled();
+                loadViewerDataset();
             }
             datasetSelect.addEventListener('change', event => switchDataset(event.target.value));
             document.querySelectorAll('[data-dataset-variants] input').forEach(input => {
@@ -2342,7 +2376,7 @@
 
         function updatePlaybackButtonAvailability() {
             const exportUnavailable = totalIndices <= 0 || Boolean(videoController?.isRecording);
-            document.getElementById('exportBtn').disabled = exportUnavailable;
+            document.getElementById('exportBtn').disabled = exportUnavailable || modelExportInProgress;
             document.getElementById('svgExportBtn').disabled = exportUnavailable;
             document.getElementById('playBtn').disabled = totalIndices <= 0;
             document.getElementById('timelineSlider').disabled = totalIndices <= 0;
@@ -3188,9 +3222,8 @@
             }
 
             renderer.render(scene, activeCamera);
-            if (spiralMesh) {
-                const fallback = document.getElementById('viewerFallback');
-                if (!fallback.hidden && !renderer.getContext().isContextLost()) fallback.hidden = true;
+            if (spiralMesh && viewerOverlayState.message && !renderer.getContext().isContextLost()) {
+                setViewerOverlay();
             }
             videoController.captureFrame();
         }

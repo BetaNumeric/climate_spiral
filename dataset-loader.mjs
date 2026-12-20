@@ -90,7 +90,7 @@ export function createDatasetLoader({
             onStatus('Loading data...');
             const input = publishedLocal
                 ? await publishedLocal(request.controller.signal)
-                : await fetchText(getDatasetByKey(request.key).localPath, request);
+                : await fetchText(getDatasetByKey(request.key).localPath, request, true);
             if (!isCurrent(request)) return;
             const error = tryApplyData(input, publishedLocal ? 'Published Snapshot' : 'Local Data', request.key);
             if (error) throw new Error(error);

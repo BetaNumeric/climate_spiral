@@ -47,6 +47,20 @@ test('bundled loading passes parsed data and source through one completion callb
     assert.deepEqual(h.statuses, [['Loading data...'], ['Local Data', '#2ecc71', 3000]]);
 });
 
+test('a stalled bundled request reports failure instead of leaving the viewer loading', async () => {
+    const errors = [];
+    const h = harness({
+        timeoutMs: 5,
+        onBundledError: message => errors.push(message),
+        fetchData: (_url, { signal }) => new Promise((_resolve, reject) => {
+            signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        })
+    });
+    await h.loader.loadBundled();
+    assert.deepEqual(errors, ['Data unavailable']);
+    assert.equal(h.loader.current, null);
+});
+
 test('bundled preparation reads a reference without applying it as the selected dataset', async () => {
     let reference;
     const h = harness({ prepareBundled: async (key, readText) => {

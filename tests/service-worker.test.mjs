@@ -66,10 +66,12 @@ test('a successful install caches active dependencies and only clears older app 
         'data/piomas-monthly.txt', 'data/ocean-ph.json', 'data/era5-temperature.json', 'data/sea-ice-north.json',
         'data/sea-ice-south.json', 'datasets.mjs', 'dataset-loader.mjs', 'dataset-picker.mjs',
         'auto-hide-controls.mjs', 'embed-config.mjs', 'gistemp-data.mjs', 'era5-data.mjs', 'svg-export.mjs',
-        'social-preview.jpg', 'vendor/three/three.mjs', 'vendor/three/TextureUtils.mjs']) {
+        'social-preview.jpg', 'vendor/three/three.mjs', 'vendor/inter/InterVariable.woff2']) {
         assert(requests.includes(root + asset), asset);
     }
     assert(requests.every(url => url.startsWith(root)), 'Offline installation needs no CDN');
+    assert(!requests.some(url => /model-export\.mjs|GLTFExporter\.mjs|TextureUtils\.mjs/.test(url)),
+        'The model exporter is fetched on demand');
     assert(!requests.some(url => /data\/country-temperature\/(?:berkeley-earth\/)?[A-Z]{2}\.json$/.test(url)), 'Country records are cached on demand');
     assert(requests.every(url => !/oras5|giomas|enso|Rnino34|\/archive\//i.test(url)));
     await dispatch('activate');

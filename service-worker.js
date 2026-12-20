@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "climate-spiral-";
-const CACHE_NAME = `${CACHE_PREFIX}v149`;
+const CACHE_NAME = `${CACHE_PREFIX}v150`;
 const DATA_ASSETS = [
   "./data/GLB.Ts+dSST.txt",
   "./data/NH.Ts+dSST.txt",
@@ -42,7 +42,6 @@ const CORE_ASSETS = [
   "./spiral-line.mjs",
   "./spiral-colors.mjs",
   "./video-export.mjs",
-  "./model-export.mjs",
   "./svg-export.mjs",
   "./methane-data.mjs",
   "./sea-level-data.mjs",
@@ -52,14 +51,13 @@ const CORE_ASSETS = [
   "./vendor/d3-dsv/dsv.mjs",
   "./vendor/three/three.mjs",
   "./vendor/three/OrbitControls.mjs",
-  "./vendor/three/GLTFExporter.mjs",
-  "./vendor/three/TextureUtils.mjs",
   "./vendor/three/LineSegments2.mjs",
   "./vendor/three/LineSegmentsGeometry.mjs",
   "./vendor/three/LineMaterial.mjs",
 ];
 
 const OPTIONAL_ASSETS = [
+  "./vendor/inter/InterVariable.woff2",
   "./manifest.json",
   "./video-encoder.mjs",
   "./vendor/mediabunny/mediabunny.min.mjs",

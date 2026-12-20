@@ -1,3 +1,11 @@
+@font-face {
+    font-family: Inter;
+    src: url('./vendor/inter/InterVariable.woff2') format('woff2');
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
+}
+
 html, body {
     width: 100%;
     height: 100%;
@@ -26,13 +34,32 @@ body { margin: 0; overflow: hidden; overscroll-behavior: none; color: white; fon
     color: #ddd;
     text-align: center;
     font-size: 0.875rem;
-    animation: show-viewer-fallback 0s 700ms backwards;
 }
-@keyframes show-viewer-fallback { from { visibility: hidden; } }
+#viewerFallback.is-loading { animation: show-viewer-loading 0s 180ms backwards; }
+@keyframes show-viewer-loading { from { visibility: hidden; } }
 #viewerFallback[hidden], #viewerFallback [hidden], #viewerFallbackStatus:empty,
 #viewerFallback img[data-unavailable], #viewerFallback img[data-unavailable] + figcaption { display: none; }
 #viewerFallback img { display: block; width: min(100%, 62vh, 560px); height: auto; aspect-ratio: 1; object-fit: cover; }
 #viewerFallback p, #viewerFallback figcaption { margin: 0; }
+#viewerLoadingBar {
+    width: 96px;
+    height: 3px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: #333;
+}
+#viewerLoadingBar::before {
+    content: '';
+    display: block;
+    width: 36px;
+    height: 100%;
+    background: #c4cce9;
+    transform: translateX(30px);
+}
+@media (prefers-reduced-motion: no-preference) {
+    #viewerLoadingBar::before { animation: viewer-loading-sweep 1.15s ease-in-out infinite alternate; }
+}
+@keyframes viewer-loading-sweep { from { transform: translateX(0); } to { transform: translateX(60px); } }
 #bottomWrapper[inert] { visibility: hidden; }
 
 @media (display-mode: standalone) and (max-width: 700px) and (orientation: portrait) {
@@ -56,7 +83,8 @@ body.embed-full { overscroll-behavior: auto; }
 body.embed-controls { padding-bottom: calc(60px + env(safe-area-inset-bottom, 0px)); }
 
 .embed-mode #settingsPanel, .embed-mode #infoPanel, .embed-mode #buttonGroup,
-#bottomWrapper[hidden], #embedCredit[hidden], #embedLoadStatus[hidden] { display: none; }
+#bottomWrapper[hidden], #embedCredit[hidden], #embedLoadStatus[hidden],
+#viewerFallback:not([hidden]) ~ #embedLoadStatus { display: none; }
 #embedViewport { flex: 1; min-height: 0; overflow: hidden; }
 #embedViewport > canvas { display: block; }
 .embed-mode canvas:focus-visible, .embed-full canvas:focus-visible { outline: 1px solid #8b9be1; outline-offset: -2px; }

@@ -20,6 +20,8 @@ async function expectFallback(page, message, hasPreview = true) {
     await fallback.waitFor({ state: 'visible' });
     await page.waitForFunction(message =>
         document.getElementById('viewerFallbackStatus').textContent === message, message);
+    assert(!await page.locator('#viewerLoadingBar').isVisible());
+    assert(!await fallback.locator('noscript').isVisible());
     if (hasPreview) {
         await page.waitForFunction(() => document.getElementById('viewerFallbackImage').naturalWidth > 0);
         assert(await fallback.locator('img').isVisible());
@@ -36,15 +38,38 @@ async function expectFallback(page, message, hasPreview = true) {
         for (const [name, options] of [['desktop', { viewport: { width: 1200, height: 800 } }], ['mobile', mobile]]) {
             await check(browser, options, async page => {
                 await page.route('**/icons/**', route => route.abort());
+                const requests = [];
+                page.on('request', request => requests.push(new URL(request.url())));
+                let releaseData;
+                const dataGate = new Promise(resolve => { releaseData = resolve; });
+                await page.route('**/data/GLB.Ts+dSST.txt', async route => {
+                    if (await dataGate) await route.continue();
+                });
                 const errors = [];
                 page.on('pageerror', error => errors.push(error.message));
                 page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
-                const response = await page.goto(appUrl.href);
-                assert(response.ok(), 'Could not serve the application: ' + response.status());
+                try {
+                    const response = await page.goto(appUrl.href, { waitUntil: 'domcontentloaded' });
+                    assert(response.ok(), 'Could not serve the application: ' + response.status());
+                    await page.locator('#viewerLoadingBar').waitFor({ state: 'visible' });
+                    assert(!await page.locator('#viewerFallbackImage').isVisible());
+                    assert(!requests.some(url => url.pathname.endsWith('/social-preview.jpg')));
+                    if (name === 'mobile') {
+                        await page.screenshot({ path: join(tmpdir(), 'climate-loading-mobile.png') });
+                    }
+                    releaseData(true);
+                } finally {
+                    releaseData(false);
+                }
                 await page.locator('#bottomWrapper:not([inert])').waitFor({ timeout: 10000 }).catch(error => {
                     throw new Error(errors.join('\n') || error.message, { cause: error });
                 });
                 await page.locator('#viewerFallback').waitFor({ state: 'hidden' });
+                assert(!requests.some(url => url.origin !== appUrl.origin), 'Startup makes no external requests');
+                assert(requests.some(url => url.pathname.endsWith('/InterVariable.woff2')));
+                assert.equal(await page.evaluate(async () => (await document.fonts.load('14px Inter'))[0]?.status), 'loaded');
+                const modelModules = requests => requests.filter(url => /\/(model-export|GLTFExporter|TextureUtils)\.mjs$/.test(url.pathname));
+                assert.equal(modelModules(requests).length, 0, 'GLB modules are not needed for startup');
                 await page.evaluate(() => document.getElementById('skipEndBtn').click());
                 assert(await page.evaluate(async () => {
                     const canvas = document.querySelector('body > canvas');
@@ -74,6 +99,13 @@ async function expectFallback(page, message, hasPreview = true) {
                 }
                 await page.screenshot({ path: join(tmpdir(), 'climate-local-viewer-' + name + '.png') });
                 if (name === 'desktop') {
+                    const pendingDownload = page.waitForEvent('download');
+                    await page.locator('#exportBtn').evaluate(button => button.click());
+                    const download = await pendingDownload;
+                    assert.equal(download.suggestedFilename(), 'climate-spiral.glb');
+                    assert.equal(await download.failure(), null);
+                    assert.equal(modelModules(requests).length, 3);
+
                     await page.evaluate(() => {
                         const canvas = document.querySelector('body > canvas');
                         const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
@@ -116,7 +148,12 @@ async function expectFallback(page, message, hasPreview = true) {
             await page.goto(new URL('?embed=1&dataset=sealevel', appUrl).href);
             await expectFallback(page, 'Interactive view could not load.', false);
         });
-        console.log('Viewer renders with local assets and recovers from missing modules, WebGL, context and data.');
+        await check(browser, { javaScriptEnabled: false }, async page => {
+            await page.goto(appUrl.href);
+            await page.locator('#viewerFallback noscript img').waitFor({ state: 'visible' });
+            assert(!await page.locator('#viewerLoadingBar').isVisible());
+        });
+        console.log('Local font, loading indicator, fallback, graphics recovery and on-demand GLB export passed.');
     } finally {
         await browser.close();
     }
