@@ -9,15 +9,15 @@ Explore climate records in an interactive 3D spiral. Each turn is a year; radius
 ### Global Temperature
 
 <!-- README_VIDEO_TOP_START -->
-https://github.com/user-attachments/assets/921d4d5e-8a83-4c69-acdc-2a3634d8a470
+https://github.com/user-attachments/assets/2059111e-766e-4389-a55f-323cd2d4030b
 <!-- README_VIDEO_TOP_END -->
 <!-- README_VIDEO_UPDATED: 2026-12 -->
 
 <!-- README_VIDEO_BOTTOM_START -->
-<!-- README_VIDEO_DATASET: land -->
-**Land Temperature**
+<!-- README_VIDEO_DATASET: oceanph -->
+**Ocean Surface pH**
 
-https://github.com/user-attachments/assets/e2968b8d-5501-44ba-ba28-1cd563d8dee5
+https://github.com/user-attachments/assets/49a4c518-bc5f-4a68-8d4f-06ef0c26f78e
 <!-- README_VIDEO_BOTTOM_END -->
 
 ## Quick Start
