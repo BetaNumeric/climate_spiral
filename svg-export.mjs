@@ -1,5 +1,5 @@
 import { isConnectedDataSegment } from './spiral-layout.mjs';
-import { Color } from 'three';
+import { Color } from './vendor/three/three.mjs';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const colorPattern = /^#[\da-f]{6}$/i;

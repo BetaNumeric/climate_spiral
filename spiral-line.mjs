@@ -1,7 +1,7 @@
-import { DynamicDrawUsage } from 'three';
-import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
-import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
-import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+import { DynamicDrawUsage } from './vendor/three/three.mjs';
+import { LineSegments2 } from './vendor/three/LineSegments2.mjs';
+import { LineSegmentsGeometry } from './vendor/three/LineSegmentsGeometry.mjs';
+import { LineMaterial } from './vendor/three/LineMaterial.mjs';
 import { markColorRange } from './spiral-colors.mjs';
 
 export function createSpiralLine(centerGeometry, width) {

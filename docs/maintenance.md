@@ -2,13 +2,14 @@
 
 ## Local Development
 
-Serve the project with `python -m http.server 8000 --bind 127.0.0.1` and open [the local app](http://127.0.0.1:8000/). There is no build step. The first load needs network access for Three.js and fonts.
+Serve the project with `python -m http.server 8000 --bind 127.0.0.1` and open [the local app](http://127.0.0.1:8000/). There is no build step. The renderer is served with the app; the optional web font falls back to system fonts. If the renderer cannot start, the default page can show `social-preview.jpg` instead.
 
 - `index.html` holds the markup and coordinates the scene. `styles.css` handles layout. `camera-controller.mjs`, `keyboard-shortcuts.mjs`, and `timeline-controls.mjs` handle interaction. Playback is saved by observation date and fractional progress to the next observation, not by mesh index.
 - `datasets.mjs` registers datasets, sources, parsers and capabilities. `dataset-loader.mjs` cancels superseded requests and validates input before replacing a loaded record. Same-dataset failures keep the previous record. Sea ice CSVs use the vendored [d3-dsv parser](../vendor/d3-dsv/README.md).
 - `dataset-display.mjs` defines units, display scales, legend stops and reference values. `spiral-colors.mjs` computes color modes from source observations, excluding provisional and interpolated points from the monthly and annual averages. The viewer, SVG and video use the same marker and coverage logic.
 - `spiral-geometry.mjs` builds the curve, joins, gaps and layout morph. `spiral-line.mjs` renders wide lines in world units. Sync the line buffers before the first render after a settings change.
 - `service-worker.js` installs the HTML and required modules together. **Bump the cache version when changing app files** and add new static imports to `CORE_ASSETS`. Data requests use the network first, with cached fallback offline and for HTTP 408, 429 and server errors.
+- `vendor/three/` contains the pinned Three.js release and its required add-ons. After updating the npm pin, run `node scripts/vendor-three.mjs` to refresh these files. The script rewrites the add-on imports so browsers can load them without a CDN or import map.
 
 ## Testing
 

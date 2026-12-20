@@ -3,7 +3,7 @@ const { mkdirSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { chromium } = require('playwright');
-const { useLocalThree } = require('./browser-test-hooks.cjs');
+const { logBrowserErrors } = require('./browser-test-hooks.cjs');
 
 const output = process.env.CLIMATE_FRAMING_OUTPUT || join(tmpdir(), 'climate-dataset-framing');
 mkdirSync(output, { recursive: true });
@@ -215,7 +215,7 @@ async function checkTopFit(page, name) {
       page.on('request', request => {
         if (/oras5|giomas/i.test(request.url())) archivedRequests.push(request.url());
       });
-      await useLocalThree(context);
+      logBrowserErrors(context);
       await page.route(/\/index\.html(?:\?.*)?$/, async route => {
         const response = await route.fetch();
         await route.fulfill({ response, body: (await response.text()).replace('// --- Configuration ---',

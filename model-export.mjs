@@ -1,5 +1,5 @@
-import { LineBasicMaterial, LineSegments, Mesh } from 'three';
-import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { LineBasicMaterial, LineSegments, Mesh } from './vendor/three/three.mjs';
+import { GLTFExporter } from './vendor/three/GLTFExporter.mjs';
 import { BERKELEY_COUNTRY_CREDIT, BERKELEY_COUNTRY_HREF, BERKELEY_COUNTRY_LICENSE,
     BERKELEY_COUNTRY_SOURCE } from './country-temperature-data.mjs';
 

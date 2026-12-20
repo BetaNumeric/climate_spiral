@@ -6,7 +6,8 @@ const INVALID_DATA = 'Invalid Data';
 const SPARSE_DATA = 'At least two connected observations are needed.';
 
 export function createDatasetLoader({
-    getActiveDatasetKey, onData, onStatus, onSource, localData, prepareBundled, getLocalTemperatureDisplay = () => 'anomaly',
+    getActiveDatasetKey, onData, onStatus, onSource, localData, prepareBundled, onBundledError,
+    getLocalTemperatureDisplay = () => 'anomaly',
     fetchData = fetch, timeoutMs = 30000
 }) {
     let activeRequest = null;
@@ -96,7 +97,9 @@ export function createDatasetLoader({
             if (isCurrent(request)) onStatus('Local Data', SUCCESS_COLOR, 3000);
         } catch (error) {
             if (!isCurrent(request)) return;
-            onStatus(publishedLocal && error.name !== 'TypeError' ? error.message : 'Data unavailable', ERROR_COLOR);
+            const message = publishedLocal && error.name !== 'TypeError' ? error.message : 'Data unavailable';
+            onStatus(message, ERROR_COLOR);
+            onBundledError?.(message);
             if (!current()) onSource('Load File / Fetch');
         } finally {
             finish(request);

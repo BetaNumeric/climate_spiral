@@ -84,7 +84,7 @@ async function renderDataset(browser, datasetKey, cameraPath) {
     serviceWorkers: 'block',
     viewport: { width: 1280, height: 800 },
   });
-  await browserTestHooks.useLocalThree(context);
+  browserTestHooks.logBrowserErrors(context);
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));

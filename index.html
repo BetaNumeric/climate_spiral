@@ -37,17 +37,16 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
 
     <link rel="stylesheet" href="./styles.css">
-    <script type="importmap">
-        {
-            "imports": {
-                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-            }
-        }
-    </script>
 </head>
 <body>
     <div id="statusBarBackground" aria-hidden="true"></div>
+    <figure id="viewerFallback">
+        <img id="viewerFallbackImage" src="./social-preview.jpg" alt="" width="1200" height="630"
+            onerror="this.setAttribute('data-unavailable', '')">
+        <figcaption id="viewerFallbackCaption">Global Temperature · Static preview</figcaption>
+        <p id="viewerFallbackStatus" role="status" data-nosnippet></p>
+        <noscript><p>JavaScript is required for the interactive view.</p></noscript>
+    </figure>
 
     <div id="dragOverlay" data-nosnippet>Drop Data File Here</div>
 
@@ -120,7 +119,31 @@
                         <div class="local-search-field">
                             <input id="localSearch" type="search" placeholder="City, country or coordinates" aria-label="City, country or latitude, longitude" maxlength="100" autocomplete="off" spellcheck="false">
                             <button id="localLocateBtn" type="button" title="Use my location" aria-label="Use my location" aria-describedby="localStatus">
-                                <span aria-hidden="true"></span>
+                                <!--
+                                Lucide locate-fixed: https://lucide.dev/icons/locate-fixed
+                                ISC License
+                                Copyright (c) 2026 Lucide Icons and Contributors
+                                
+                                Permission to use, copy, modify, and/or distribute this software for any
+                                purpose with or without fee is hereby granted, provided that the above
+                                copyright notice and this permission notice appear in all copies.
+                                THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+                                WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+                                MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+                                ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+                                WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+                                ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+                                OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+                                -->
+                                <svg width="18" height="18" aria-hidden="true" viewBox="0 0 24 24"
+                                  fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                  <line x1="2" x2="5" y1="12" y2="12" />
+                                  <line x1="19" x2="22" y1="12" y2="12" />
+                                  <line x1="12" x2="12" y1="2" y2="5" />
+                                  <line x1="12" x2="12" y1="19" y2="22" />
+                                  <circle cx="12" cy="12" r="7" />
+                                  <circle cx="12" cy="12" r="3" />
+                                </svg>
                             </button>
                         </div>
                         <button class="upload-label" type="submit">Search</button>
@@ -492,7 +515,7 @@
         <div id="datasetMenu" role="menu" aria-label="Datasets" hidden data-nosnippet></div>
     </header>
 
-    <div id="bottomWrapper" data-nosnippet>
+    <div id="bottomWrapper" data-nosnippet inert>
         
         <div id="timelineContainer" class="collapsed">
             <span style="font-size:0.8rem; color:#aaa; min-width:35px;" id="timelineStart">--</span>
@@ -537,19 +560,29 @@
         </div>
 
         <div id="buttonGroup">
-            <button id="settingsBtn" class="icon-btn" title="Settings (S)" aria-keyshortcuts="s">
-                <img src="icons/settings.png" alt="Settings" class="btn-icon-img" onerror="this.style.display='none'; this.nextElementSibling.style.display='block'">
-                <span class="btn-text">⚙</span>
+            <button id="settingsBtn" class="icon-btn" type="button" title="Settings (S)" aria-label="Settings" aria-keyshortcuts="s">
+                <svg class="btn-icon" width="14" height="14" viewBox="0 0 32 32" aria-hidden="true">
+                    <path fill="currentColor" fill-rule="evenodd" d="M13.5 0h5l.8 5.3 2.4 1 4.3-3.1 3.5 3.5-3.2 4.3 1 2.4 4.7.7v5l-4.7.7-1 2.4 3.2 4.3-3.5 3.5-4.3-3.1-2.4 1-.8 4.1h-5l-.8-4.1-2.4-1L6 30l-3.5-3.5 3.2-4.3-1-2.4-4.7-.7v-5l4.7-.7 1-2.4-3.2-4.3L6 3.2l4.3 3.1 2.4-1L13.5 0ZM16 11a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z"/>
+                </svg>
             </button>
-            <button id="infoBtn" class="icon-btn" title="Info (I)" aria-keyshortcuts="i">
-                <img src="icons/info.png" alt="Info" class="btn-icon-img" onerror="this.style.display='none'; this.nextElementSibling.style.display='block'">
-                <span class="btn-text">i</span>
+            <button id="infoBtn" class="icon-btn" type="button" title="Info (I)" aria-label="Info" aria-keyshortcuts="i">
+                <svg class="btn-icon" width="14" height="14" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+                    <circle cx="16" cy="3.5" r="3.5"/>
+                    <rect x="12.5" y="11" width="7" height="21" rx="3.5"/>
+                </svg>
             </button>
         </div>
     </div>
 
-    <script type="module">
-        import * as THREE from 'three';
+    <script>
+        const previewParams = new URLSearchParams(location.search);
+        if (previewParams.has('embed') || (previewParams.has('dataset') && previewParams.get('dataset') !== 'temperature')) {
+            document.getElementById('viewerFallbackImage').hidden = true;
+            document.getElementById('viewerFallbackCaption').hidden = true;
+        }
+    </script>
+    <script type="module" onerror="document.getElementById('viewerFallbackStatus').textContent = 'Interactive view could not load.'">
+        import * as THREE from './vendor/three/three.mjs';
         import { createCameraController, setOrthographicFrame } from './camera-controller.mjs';
         import { setupKeyboardShortcuts } from './keyboard-shortcuts.mjs';
         import { captureTimelinePosition, restoreTimelinePosition, getCalendarStepIndex,
@@ -560,7 +593,7 @@
         import { YEAR_COLOR_STOPS, ANOMALY_COLOR_STOPS, UNAVAILABLE_ANOMALY_COLOR, createSeasonalColorModel,
             getYearColorFraction, getSpiralColorDisplay, getYearlyCoverageCaption, sampleColorStops, recolorSpiral,
             updateSpiralHighlight } from './spiral-colors.mjs';
-        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { OrbitControls } from './vendor/three/OrbitControls.mjs';
         import { exportModel } from './model-export.mjs';
         import { createSpiralSvg } from './svg-export.mjs';
         import { calendarYear, layoutEase, graphLayout, unrollPolar, unrollFrame, areAdjacentMonths,
@@ -679,6 +712,7 @@
         let dataStatusTimeout;
         let frameRequest = null;
         let sceneDirty = false;
+        let graphicsContextLost = false;
         let fitTopView;
         let drawnCamera = null, drawnZoom = 0;
         const drawnPosition = new THREE.Vector3(), drawnRotation = new THREE.Quaternion();
@@ -719,6 +753,7 @@
                 return true;
             },
             onStatus: updateDataStatus,
+            onBundledError: message => { if (!compactEmbed && !spiralMesh) showViewerFallback(message); },
             onSource: updateSourceLabel,
             localData: {
                 activate: () => localControls.activate(),
@@ -737,12 +772,29 @@
         document.addEventListener('dblclick', preventNativeInteraction);
 
         // --- Initialization ---
-        if (embed) setupEmbedMode();
-        else if (startupLocal) document.getElementById('colorMode').value = localColorMode;
-        init();
-        
-        clearDataVisualization();
-        datasetLoader.loadBundled(startupLocal ? { loadLocalSnapshot: signal => fetchEmbedLocation(startupLocal, signal) } : undefined);
+        try {
+            if (embed) setupEmbedMode();
+            else if (startupLocal) document.getElementById('colorMode').value = localColorMode;
+            init();
+            clearDataVisualization();
+            document.getElementById('bottomWrapper').removeAttribute('inert');
+            datasetLoader.loadBundled(startupLocal ? { loadLocalSnapshot: signal => fetchEmbedLocation(startupLocal, signal) } : undefined);
+        } catch (error) {
+            if (frameRequest !== null) cancelAnimationFrame(frameRequest);
+            frameRequest = null;
+            renderer?.domElement.remove();
+            showViewerFallback(renderer ? 'Interactive view could not start.' : 'The 3D view requires WebGL.');
+            console.error('Climate Spiral could not start:', error);
+        }
+
+        function showViewerFallback(message) {
+            const showPreview = !embed && currentDatasetKey === 'temperature'
+                && (!datasetLoader.current || datasetLoader.current.source === 'Local Data');
+            document.getElementById('viewerFallbackImage').hidden = !showPreview;
+            document.getElementById('viewerFallbackCaption').hidden = !showPreview;
+            document.getElementById('viewerFallbackStatus').textContent = message;
+            document.getElementById('viewerFallback').hidden = false;
+        }
 
         function init() {
             scene = new THREE.Scene();
@@ -884,8 +936,24 @@
             }
 
             window.addEventListener('resize', onWindowResize);
-            if (embedViewport) new ResizeObserver(onWindowResize).observe(embedViewport);
-            renderer.domElement.addEventListener('webglcontextrestored', invalidateScene);
+            if (embedViewport && 'ResizeObserver' in window) new ResizeObserver(onWindowResize).observe(embedViewport);
+            const fallback = document.getElementById('viewerFallback');
+            const fallbackStatus = document.getElementById('viewerFallbackStatus');
+            const graphicsRecoveryMessage = '3D view paused while graphics recover.';
+            let statusBeforeLoss;
+            renderer.domElement.addEventListener('webglcontextlost', () => {
+                graphicsContextLost = true;
+                statusBeforeLoss = fallback.hidden ? null : fallbackStatus.textContent;
+                showViewerFallback(graphicsRecoveryMessage);
+            });
+            renderer.domElement.addEventListener('webglcontextrestored', () => {
+                graphicsContextLost = false;
+                if (!spiralMesh && fallbackStatus.textContent === graphicsRecoveryMessage) {
+                    fallback.hidden = statusBeforeLoss === null;
+                    fallbackStatus.textContent = statusBeforeLoss ?? '';
+                }
+                invalidateScene();
+            });
             document.addEventListener('visibilitychange', () => { if (!document.hidden) invalidateScene(); });
             setupUI();
             
@@ -3014,7 +3082,7 @@
         }
 
         function requestSceneFrame() {
-            if (frameRequest === null) frameRequest = requestAnimationFrame(animate);
+            if (!graphicsContextLost && frameRequest === null) frameRequest = requestAnimationFrame(animate);
         }
 
         function invalidateScene() {
@@ -3023,6 +3091,10 @@
         }
 
         function animate() {
+            if (graphicsContextLost) {
+                frameRequest = null;
+                return;
+            }
             let cameraMoved = false;
             if (videoController.isBusy) {
                 videoController.update();
@@ -3116,6 +3188,10 @@
             }
 
             renderer.render(scene, activeCamera);
+            if (spiralMesh) {
+                const fallback = document.getElementById('viewerFallback');
+                if (!fallback.hidden && !renderer.getContext().isContextLost()) fallback.hidden = true;
+            }
             videoController.captureFrame();
         }
     </script>

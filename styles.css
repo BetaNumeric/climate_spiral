@@ -10,6 +10,30 @@ html, body {
 html, body { background-color: #000; }
 body { margin: 0; overflow: hidden; overscroll-behavior: none; color: white; font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
 #statusBarBackground { display: none; }
+#viewerFallback {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin: 0;
+    padding: 16px;
+    box-sizing: border-box;
+    pointer-events: none;
+    color: #ddd;
+    text-align: center;
+    font-size: 0.875rem;
+    animation: show-viewer-fallback 0s 700ms backwards;
+}
+@keyframes show-viewer-fallback { from { visibility: hidden; } }
+#viewerFallback[hidden], #viewerFallback [hidden], #viewerFallbackStatus:empty,
+#viewerFallback img[data-unavailable], #viewerFallback img[data-unavailable] + figcaption { display: none; }
+#viewerFallback img { display: block; width: min(100%, 62vh, 560px); height: auto; aspect-ratio: 1; object-fit: cover; }
+#viewerFallback p, #viewerFallback figcaption { margin: 0; }
+#bottomWrapper[inert] { visibility: hidden; }
 
 @media (display-mode: standalone) and (max-width: 700px) and (orientation: portrait) {
     body:not(.embed-mode):not(.embed-full) > #statusBarBackground {
@@ -114,22 +138,7 @@ img {
 .icon-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .icon-btn:disabled { opacity: 0.35; cursor: default; background: #222; border-color: #444; }
 
-.btn-icon-img {
-    width: 14px;
-    height: 14px;
-    object-fit: contain;
-    display: block; /* Default to show if loaded */
-}
-
-.btn-text {
-    display: none; /* Hidden by default, shown via onerror */
-    width: 14px;
-    height: 14px;
-    font-family: Arial, sans-serif;
-    font-size: 14px;
-    line-height: 1;
-    text-align: center;
-}
+.btn-icon { display: block; }
 
 .transport-icon {
     width: 30px;
@@ -647,11 +656,6 @@ a:hover { text-decoration: underline; }
     position: absolute; top: 1px; right: 1px; width: 36px; height: 36px;
     display: grid; place-items: center; padding: 0; border: 0; border-radius: 3px;
     background: transparent; color: #aaa; cursor: pointer; touch-action: manipulation;
-}
-#localLocateBtn span {
-    width: 18px; height: 18px; background: currentColor;
-    -webkit-mask: url('./icons/locate-fixed.svg') center / contain no-repeat;
-    mask: url('./icons/locate-fixed.svg') center / contain no-repeat;
 }
 #localLocateBtn:hover { background: #333; color: #fff; }
 #localLocateBtn:disabled { opacity: 0.45; cursor: wait; background: transparent; }

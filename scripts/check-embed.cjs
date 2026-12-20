@@ -4,7 +4,7 @@ const http = require('node:http');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { chromium } = require('playwright');
-const { useLocalThree } = require('./browser-test-hooks.cjs');
+const { logBrowserErrors } = require('./browser-test-hooks.cjs');
 
 const root = new URL(process.env.CLIMATE_TEST_URL || 'http://127.0.0.1:8000/');
 const index = new URL('index.html', root);
@@ -82,7 +82,7 @@ async function openFrame(page, url, key, full = false) {
                     const response = await route.fetch();
                     await route.fulfill({ response, body: (await response.text()).replace('// --- Configuration ---', hooks + '// --- Configuration ---') });
                 });
-            await useLocalThree(context);
+            logBrowserErrors(context);
             await context.route('https://fonts.googleapis.com/**', route => route.fulfill({ contentType: 'text/css', body: '' }));
             await context.addInitScript(() => {
                 Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });

@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { installVideoSessionHook, useLocalThree } = require('./browser-test-hooks.cjs');
+const { installVideoSessionHook, logBrowserErrors } = require('./browser-test-hooks.cjs');
 const { mkdirSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
@@ -20,7 +20,7 @@ mkdirSync(output, { recursive: true });
       mobile: { width: 390, height: 844 },
     })) {
       const context = await browser.newContext({ viewport, serviceWorkers: 'block' });
-      await useLocalThree(context);
+      logBrowserErrors(context);
       const page = await context.newPage();
       await installVideoSessionHook(page);
       const errors = [];

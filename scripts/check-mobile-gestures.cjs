@@ -3,7 +3,7 @@ const { mkdirSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { chromium } = require('playwright');
-const { useLocalThree } = require('./browser-test-hooks.cjs');
+const { logBrowserErrors } = require('./browser-test-hooks.cjs');
 
 const output = join(tmpdir(), 'climate-mobile-gestures');
 const appUrl = new URL('index.html', process.env.CLIMATE_TEST_URL || 'http://127.0.0.1:8000/');
@@ -114,7 +114,7 @@ async function cameraView(page, polar, azimuth = 0) {
       const mobile = name === 'mobile' || name === 'landscape';
       const context = await browser.newContext({ viewport, hasTouch: mobile, isMobile: mobile,
         deviceScaleFactor: mobile ? 2 : 1, serviceWorkers: 'block' });
-      await useLocalThree(context);
+      logBrowserErrors(context);
       const page = await context.newPage();
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));

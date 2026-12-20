@@ -3,7 +3,7 @@ const { readFileSync, writeFileSync, mkdirSync } = require('node:fs');
 const { join } = require('node:path');
 const { tmpdir } = require('node:os');
 const { chromium } = require('playwright');
-const { useLocalThree } = require('./browser-test-hooks.cjs');
+const { logBrowserErrors } = require('./browser-test-hooks.cjs');
 const output = join(tmpdir(), 'climate-svg-export');
 const co2Colors = [[280, '#0000ff'], [330, '#ffffff'], [430, '#800080'], [380, '#ff0000']];
 mkdirSync(output, { recursive: true });
@@ -47,7 +47,7 @@ window.svgTest = {
       if (process.env.CLIMATE_SVG_VIEWPORT && name !== process.env.CLIMATE_SVG_VIEWPORT) continue;
       const context = await browser.newContext({ viewport, isMobile: name === 'mobile', hasTouch: name === 'mobile',
         serviceWorkers: 'block', acceptDownloads: true, reducedMotion: 'reduce' });
-      await useLocalThree(context);
+      logBrowserErrors(context);
       const page = await context.newPage(), errors = [];
       page.on('pageerror', error => errors.push(error.message));
       await page.route('**/index.html', async route => {

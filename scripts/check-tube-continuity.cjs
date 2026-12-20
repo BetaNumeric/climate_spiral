@@ -3,7 +3,7 @@ const { mkdirSync, readFileSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { chromium } = require('playwright');
-const { useLocalThree } = require('./browser-test-hooks.cjs');
+const { logBrowserErrors } = require('./browser-test-hooks.cjs');
 
 const output = join(tmpdir(), process.argv[2] || 'climate-tube-continuity');
 const appUrl = new URL('index.html', process.env.CLIMATE_TEST_URL || 'http://127.0.0.1:8000/');
@@ -150,7 +150,7 @@ const hooks = `
   try {
     for (const [name, viewport] of Object.entries({ desktop: { width: 1280, height: 800 }, mobile: { width: 390, height: 844 } })) {
       const context = await browser.newContext({ viewport, deviceScaleFactor: name === 'mobile' ? 2 : 1, serviceWorkers: 'block' });
-      await useLocalThree(context);
+      logBrowserErrors(context);
       const page = await context.newPage();
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));

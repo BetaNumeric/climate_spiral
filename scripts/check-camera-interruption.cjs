@@ -71,11 +71,6 @@ function assertOrientation(actual, expected) {
       const page = await context.newPage();
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
-      const prefix = '/npm/three@0.160.0/';
-      await page.route('https://cdn.jsdelivr.net' + prefix + '**', route => route.fulfill({
-        path: join(__dirname, '..', 'node_modules', 'three', new URL(route.request().url()).pathname.slice(prefix.length)),
-        contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }
-      }));
       await page.route('**/index.html', async route => {
         const response = await route.fetch();
         await route.fulfill({ response, body: (await response.text()).replace('// --- Configuration ---', hooks + '// --- Configuration ---') });

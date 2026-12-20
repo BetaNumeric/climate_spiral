@@ -84,12 +84,6 @@ window.era5Test = {
       let activeSnapshot = partial;
       page.on('pageerror', error => errors.push(error.message));
       page.on('request', request => requests.push(request.url()));
-      const threePrefix = '/npm/three@0.160.0/';
-      await page.route('https://cdn.jsdelivr.net' + threePrefix + '**', route => {
-        const modulePath = new URL(route.request().url()).pathname.slice(threePrefix.length);
-        return route.fulfill({ path: join(__dirname, '..', 'node_modules', 'three', modulePath),
-          contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } });
-      });
       await page.route('**/index.html', async route => {
         const response = await route.fetch();
         await route.fulfill({ response, body: (await response.text()).replace('// --- Configuration ---', hooks + '// --- Configuration ---') });

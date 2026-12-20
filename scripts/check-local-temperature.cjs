@@ -430,10 +430,11 @@ function weather(url) {
       const field = await page.locator('.local-search-field').boundingBox();
       const button = await page.locator('#localLocateBtn').boundingBox();
       assert.ok(button.width >= 36 && button.height >= 36 && button.x >= field.x && button.x + button.width <= field.x + field.width);
-      const iconMask = await page.locator('#localLocateBtn span').evaluate(icon => getComputedStyle(icon).maskImage);
-      assert.match(iconMask, /locate-fixed\.svg/);
-      const iconResponse = await page.request.get('http://127.0.0.1:8000/icons/locate-fixed.svg');
-      assert.ok(iconResponse.ok());
+      const locationIcon = page.locator('#localLocateBtn svg');
+      assert.equal(await locationIcon.getAttribute('viewBox'), '0 0 24 24');
+      const iconBounds = await locationIcon.boundingBox();
+      assert.equal(iconBounds.width, 18);
+      assert.equal(iconBounds.height, 18);
       await page.screenshot({ path: join(output, name + '-device-location.png') });
       const locatedRequests = requests.length;
       await page.reload();
