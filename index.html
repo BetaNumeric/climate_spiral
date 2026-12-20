@@ -33,7 +33,56 @@
     <link rel="apple-touch-icon" href="./icons/icon_192.png">
     
     <link rel="preload" href="./vendor/inter/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="./styles.css">
+    <style>
+        html, body { height: 100%; background: #000; color: #fff; }
+        body { margin: 0; font-family: Inter, system-ui, sans-serif; }
+        /* Keep startup feedback readable even if styles.css cannot load. */
+        #viewerFallback {
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            margin: 0;
+            padding: 16px;
+            box-sizing: border-box;
+            pointer-events: none;
+            color: #ddd;
+            text-align: center;
+            font-size: 0.875rem;
+        }
+        #viewerFallback.is-loading { animation: show-viewer-loading 0s 180ms backwards; }
+        @keyframes show-viewer-loading { from { visibility: hidden; } }
+        #viewerFallback[hidden], #viewerFallback [hidden], #viewerFallbackStatus:empty,
+        #viewerFallback img[data-unavailable], #viewerFallback img[data-unavailable] + figcaption { display: none; }
+        #viewerFallback img { display: block; width: min(100%, 62vh, 560px); height: auto; aspect-ratio: 1; object-fit: cover; }
+        #viewerFallback p, #viewerFallback figcaption { margin: 0; }
+        #viewerLoadingBar {
+            width: 96px;
+            height: 3px;
+            overflow: hidden;
+            border-radius: 2px;
+            background: #333;
+        }
+        #viewerLoadingBar::before {
+            content: '';
+            display: block;
+            width: 36px;
+            height: 100%;
+            background: #c4cce9;
+            transform: translateX(30px);
+        }
+        @media (prefers-reduced-motion: no-preference) {
+            #viewerLoadingBar::before { animation: viewer-loading-sweep 1.15s ease-in-out infinite alternate; }
+        }
+        @keyframes viewer-loading-sweep { from { transform: translateX(0); } to { transform: translateX(60px); } }
+        .app-styles-unavailable body > :not(#viewerFallback) { display: none; }
+    </style>
+    <link rel="stylesheet" href="./styles.css"
+        onerror="document.documentElement.classList.add('app-styles-unavailable'); if (typeof showViewerStartupError === 'function') showViewerStartupError();">
     <noscript><style>
         #viewerLoadingBar, #viewerFallbackStatus { display: none; }
         #viewerFallback noscript { display: contents; }
@@ -601,6 +650,7 @@
         function showViewerStartupError() {
             setViewerOverlay({ message: 'Interactive view could not load.', preview: defaultSpiralPreview });
         }
+        if (document.documentElement.classList.contains('app-styles-unavailable')) showViewerStartupError();
     </script>
     <script nomodule>showViewerStartupError();</script>
     <script type="module" onerror="showViewerStartupError()">
@@ -795,6 +845,9 @@
 
         // --- Initialization ---
         try {
+            if (document.documentElement.classList.contains('app-styles-unavailable')) {
+                throw new Error('Stylesheet unavailable.');
+            }
             if (embed) setupEmbedMode();
             else if (startupLocal) document.getElementById('colorMode').value = localColorMode;
             init();
@@ -805,7 +858,8 @@
             if (frameRequest !== null) cancelAnimationFrame(frameRequest);
             frameRequest = null;
             renderer?.domElement.remove();
-            showViewerFallback(renderer ? 'Interactive view could not start.' : 'The 3D view requires WebGL.');
+            if (document.documentElement.classList.contains('app-styles-unavailable')) showViewerStartupError();
+            else showViewerFallback(renderer ? 'Interactive view could not start.' : 'The 3D view requires WebGL.');
             console.error('Climate Spiral could not start:', error);
         }
 

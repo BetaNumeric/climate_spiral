@@ -125,6 +125,16 @@ async function expectFallback(page, message, hasPreview = true) {
             await expectFallback(page, 'Interactive view could not load.');
             await page.screenshot({ path: join(tmpdir(), 'climate-static-preview-mobile.png') });
         });
+        await check(browser, mobile, async page => {
+            await page.route('**/styles.css', route => route.fulfill({ status: 503 }));
+            await page.route('**/social-preview.jpg', route => route.fulfill({ status: 404 }));
+            await page.goto(appUrl.href);
+            await expectFallback(page, 'Interactive view could not load.', false);
+            assert(!await page.locator('#viewerFallbackCaption').isVisible());
+            assert(!await page.locator('#settingsBtn').isVisible());
+            assert.equal(await page.locator('canvas').count(), 0);
+            assert.equal(await page.locator('body').evaluate(body => getComputedStyle(body).backgroundColor), 'rgb(0, 0, 0)');
+        });
         await check(browser, {}, async page => {
             await page.addInitScript(() => {
                 const getContext = HTMLCanvasElement.prototype.getContext;

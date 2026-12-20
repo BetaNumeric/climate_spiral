@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "climate-spiral-";
-const CACHE_NAME = `${CACHE_PREFIX}v150`;
+const CACHE_NAME = `${CACHE_PREFIX}v151`;
 const DATA_ASSETS = [
   "./data/GLB.Ts+dSST.txt",
   "./data/NH.Ts+dSST.txt",
