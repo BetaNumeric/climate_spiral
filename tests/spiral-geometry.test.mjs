@@ -269,6 +269,8 @@ test('smooth and straight tubes preserve observations and open only the unwrappe
     for (let i = 1; i < data.length; i++) {
       if (data[i].decimalYear !== data[i - 1].decimalYear || data[i].stripYear === data[i - 1].stripYear) continue;
       joins++;
+      assert.notEqual(data[i].color, data[i - 1].color, 'Year boundaries can be colored independently');
+      assert.ok(data[i].color.equals(data[i - 1].color), 'Default colors still match at the join');
       const offset = i * radialSegments * 3;
       const previous = offset - radialSegments * 3;
       assert.deepEqual(morph.source.slice(offset, offset + radialSegments * 3), morph.source.slice(previous, offset));

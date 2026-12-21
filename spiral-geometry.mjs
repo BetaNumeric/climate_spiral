@@ -417,7 +417,11 @@ export function createSpiralGeometry(THREE) {
         const graphData = createMonthlyGraph(rawMetaData, pointsPerObservation, smooth,
             { layout, originYear, heightPerYear, radiusAtValue, graphPhaseOffset });
         finalPoints = graphData.samples.map(sample => finalPoints[sample.sourceIndex]);
-        finalColors = graphData.samples.map(sample => finalColors[sample.sourceIndex]);
+        finalColors = graphData.samples.map((sample, index) => {
+            const color = finalColors[sample.sourceIndex];
+            // Coincident year-boundary samples can carry different colors.
+            return graphData.samples[index - 1]?.sourceIndex === sample.sourceIndex ? color.clone() : color;
+        });
         finalMetaData = graphData.samples.map(sample => finalMetaData[sample.sourceIndex]);
         const spiralMetadata = preserveMonthlyGaps ? finalMetaData : null;
         const count = finalPoints.length;

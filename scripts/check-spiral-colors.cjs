@@ -30,17 +30,28 @@ window.colorTest = {
     const colors = new Map();
     for (const point of generatedGeometryData) {
       if (point.spiralMissing) continue;
-      const year = calendarYear(point.decimalYear);
+      const year = point.stripYear;
       if (!colors.has(year)) colors.set(year, new Set());
       colors.get(year).add(point.color.getHexString());
     }
     return [...colors].map(([year, values]) => [year, values.size]);
   },
+  annualColorCuts() {
+    let distinct = 0, blends = 0;
+    for (let i = 1; i < generatedGeometryData.length; i++) {
+      const a = generatedGeometryData[i - 1], b = generatedGeometryData[i];
+      if (a.spiralMissing || b.spiralMissing || a.color.equals(b.color)
+          || !areAdjacentMonths(a.decimalYear, b.decimalYear)) continue;
+      if (a.spiralPoint.equals(b.spiralPoint)) distinct++;
+      else blends++;
+    }
+    return { distinct, blends };
+  },
   fixture() {
-    updateDataVisualization([
-      { year: 1951, anomalies: [0.1, 0.2], displayValues: [10, 20], fractions: [0, 2 / 12] },
-      { year: 2000, anomalies: [0.2, 0.3], displayValues: [12, 24], fractions: [0, 2 / 12] }
-    ]);
+    if (!updateDataVisualization([
+      { year: 1951, anomalies: [0.1, 0.2], displayValues: [10, 20], fractions: [0, 1 / 12] },
+      { year: 2000, anomalies: [0.2, 0.3], displayValues: [12, 24], fractions: [0, 1 / 12] }
+    ])) throw new Error('The fixture must render connected months.');
     this.prepare();
   },
   partialFixture(count) {
@@ -111,7 +122,11 @@ window.colorTest = {
           assert.ok(state.labels.every(label => label.endsWith(state.units)));
           if (mode === 'annual') {
             assert.match(state.caption, /^Yearly/);
-            assert.ok((await page.evaluate(() => colorTest.annualYearColors())).every(([, count]) => count === 1));
+            const mixedYears = (await page.evaluate(() => colorTest.annualYearColors())).filter(([, count]) => count !== 1);
+            assert.deepEqual(mixedYears, []);
+            const cuts = await page.evaluate(() => colorTest.annualColorCuts());
+            assert.ok(cuts.distinct > 0, 'Different yearly colors meet at coincident rings');
+            assert.equal(cuts.blends, 0, 'No visible segment blends two yearly colors');
           }
         } else if (mode === 'single') {
           assert.deepEqual(state.labels, []); assert.equal(state.marker, true);

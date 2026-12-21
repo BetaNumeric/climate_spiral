@@ -101,7 +101,16 @@ const hooks = `
         controls.update();
       }
     },
+    sideLighting(azimuth, polar = 90) {
+      const distance = activeCamera.position.distanceTo(controls.target);
+      activeCamera.position.setFromSphericalCoords(distance,
+        THREE.MathUtils.degToRad(polar), THREE.MathUtils.degToRad(azimuth)).add(controls.target);
+      controls.update();
+      drawScene();
+      return tubeUnlitMix.value;
+    },
     capLighting() {
+      drawScene();
       const testScene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(38, activeCamera.aspect, 0.1, 10);
       const points = [-1, 1].map(x => new THREE.Vector3(x, 0, 0));
@@ -193,15 +202,30 @@ const hooks = `
       await page.evaluate(() => { tubeTest.shape(true, 1); tubeTest.view(false); });
       await page.screenshot({ path: join(output, name + '-spiral.png') });
       assert.ok(await page.evaluate(() => tubeTest.pixels()) > 500);
+      assert.equal(await page.evaluate(() => tubeTest.sideLighting(90)), 0, 'Wrapped tubes stay lit');
+      await page.evaluate(() => tubeTest.view(false));
       await page.evaluate(() => tubeTest.morph(1));
       await page.screenshot({ path: join(output, name + '-unwrapped.png') });
       assert.ok(await page.evaluate(() => tubeTest.pixels()) > 500);
-      await page.evaluate(() => tubeTest.view(true, 'right'));
-      await page.screenshot({ path: join(output, name + '-unwrapped-right-close.png') });
       const { cap, wall } = await page.evaluate(() => tubeTest.capLighting());
       console.log(name, 'cap lighting', cap, 'tube wall lighting', wall);
       assert.ok(cap.matte[2] > 30 && cap.matte[2] < cap.glossy[2] - 10, 'The caps should remain visible without a hotspot');
       assert.deepEqual(wall.matte, wall.glossy, 'Matte cap shading should not change the tube wall material');
+      for (const sign of [-1, 1]) {
+        const view = sign === 1 ? 'right' : 'left';
+        const fade = await page.evaluate(sign => [
+          tubeTest.sideLighting(60 * sign), tubeTest.sideLighting(77.5 * sign),
+          tubeTest.sideLighting(90 * sign, 77.5), tubeTest.sideLighting(90 * sign, 10),
+        ], sign);
+        assert.deepEqual(fade.map(value => Math.round(value * 100)), [0, 50, 50, 0]);
+        await page.evaluate(view => tubeTest.view(true, view), view);
+        const flat = await page.evaluate(() => tubeTest.capLighting());
+        for (const surface of [flat.cap, flat.wall]) {
+          assert.ok([73, 101, 118].every((channel, i) => Math.abs(surface.matte[i] - channel) <= 1),
+            view + ' view should show the original #496576 on the caps and walls');
+        }
+        await page.screenshot({ path: join(output, name + '-unwrapped-' + view + '-close.png') });
+      }
       if (name === 'desktop') {
         const download = page.waitForEvent('download');
         await page.evaluate(() => tubeTest.exportModel());

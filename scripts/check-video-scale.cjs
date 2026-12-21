@@ -92,7 +92,7 @@ mkdirSync(output, { recursive: true });
                   top = Math.min(top, y); bottom = Math.max(bottom, y);
                 }
               }
-              return { width, height, left, right, top, bottom };
+              return { width, height, left, right, top, bottom, unlit: tubeUnlitMix.value };
             },
             exportOverlays() {
               const { canvas, context, layout, datasetTitle } = videoController.testRecording;
@@ -189,6 +189,8 @@ mkdirSync(output, { recursive: true });
           const last = await page.evaluate(position => window.scaleTest.seekExportFrame(position), progress);
           await page.waitForFunction(frame => window.scaleTest.exportFrameIndex() >= frame, last, { timeout: 60_000 });
           const bounds = await page.evaluate(() => window.scaleTest.exportBounds());
+          const endOn = label === 'graph-left' || label === 'graph-right';
+          assert.ok(endOn ? bounds.unlit > 0.99 : bounds.unlit === 0, label + ' export uses the expected lighting');
           const usedHeight = (bounds.bottom - bounds.top) / bounds.height;
           const usedWidth = (bounds.right - bounds.left) / bounds.width;
           console.log(`Portrait ${label}: ${(usedWidth * 100).toFixed(1)}% width, ${(usedHeight * 100).toFixed(1)}% height`);
