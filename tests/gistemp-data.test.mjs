@@ -4,6 +4,7 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { rebaseGistempToPreindustrial } from '../gistemp-data.mjs';
 
 function table(year = 1881, months = [-10, -5], firstMonth = -20) {
     const pad = Array(Math.max(0, 12 - months.length)).fill('***');
@@ -11,6 +12,17 @@ function table(year = 1881, months = [-10, -5], firstMonth = -20) {
         + `1880 ${firstMonth}${' -20'.repeat(11)}\n`
         + `${year} ${[...months, ...pad].join(' ')}\n`;
 }
+
+test('pre-industrial rebasing preserves the source and gaps and shifts every observation by +0.19 C', () => {
+    const fractions = Object.freeze([0, 1 / 12, 3 / 12]);
+    const anomalies = Object.freeze([-0.19, 1.2, null]);
+    const data = Object.freeze([Object.freeze({ year: 1880, fractions, anomalies })]);
+    const [rebased] = rebaseGistempToPreindustrial(data);
+    assert.equal(rebased.year, 1880);
+    assert.deepEqual(rebased.fractions, fractions);
+    assert.deepEqual(rebased.anomalies, [0, 1.39, null]);
+    assert.deepEqual(data[0].anomalies, [-0.19, 1.2, null]);
+});
 
 test('GISTEMP updater preserves an unchanged snapshot, accepts revisions, and rejects invalid or older tables', async () => {
     const directory = await mkdtemp(path.join(tmpdir(), 'climate-gistemp-test-'));

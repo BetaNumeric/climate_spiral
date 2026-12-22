@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { mkdirSync } = require('node:fs');
+const { readFile } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { chromium } = require('playwright');
@@ -14,6 +15,17 @@ window.pickerTest = {
   camera: () => ({ polar: controls.getPolarAngle(), turning: cameraController.isAnimating }),
   preview: start => start ? videoController.startPreview() : videoController.stopPreview(),
   showAll: () => setPlaybackPosition(totalIndices),
+  showFirst: () => setPlaybackPosition(timelineStops[0]),
+  baselineState() {
+    const [first] = generatedGeometryData;
+    return {
+      index: animationIndex,
+      source: datasetLoader.readCurrentData()[0].anomalies[0],
+      value: first.displayValue,
+      radius: Math.hypot(first.spiralPoint.x, first.spiralPoint.z),
+      endValue: formatMetricValue(generatedGeometryData.at(-1).displayValue),
+    };
+  },
   litPixels() {
     renderer.render(scene, activeCamera);
     const sample = document.createElement('canvas');
@@ -76,6 +88,43 @@ async function assertLayout(page, mobile) {
       assert.equal(await page.locator('#datasetTitle').textContent(), 'Global Temperature');
       await page.screenshot({ path: join(output, name + '-closed.png') });
 
+      const settings = page.locator('#settingsBtn');
+      const view = page.locator('#viewSettings > summary');
+      const advanced = page.locator('#advancedSettings > summary');
+      const baselineToggle = page.locator('#preIndustrialBaselineToggle');
+      const baselineLabel = page.locator('label[for="preIndustrialBaselineToggle"]');
+      const baselineSettings = page.locator('#temperatureBaselineSettings');
+      await press(settings);
+      await press(view);
+      assert.equal(await baselineLabel.isVisible(), false, 'baseline lives under Advanced');
+      await press(advanced);
+      assert.equal(await baselineToggle.isChecked(), false);
+      await page.evaluate(() => pickerTest.showFirst());
+      const original = await page.evaluate(() => pickerTest.baselineState());
+      await press(baselineLabel);
+      const rebased = await page.evaluate(() => pickerTest.baselineState());
+      assert.ok(Math.abs(rebased.value - original.value - 0.19) < 1e-10);
+      assert.equal(rebased.index, original.index, 'rebasing retains the current month');
+      assert.equal(rebased.source, original.source, 'the source stays untouched');
+      assert.notEqual(rebased.radius, original.radius);
+      assert.match(await page.locator('#legendCaption').textContent(), /1850.1900 \(estimated\)/);
+      assert.match(await page.locator('#infoDescription').textContent(), /1850.1900/);
+      await page.screenshot({ path: join(output, name + '-pre-industrial-baseline.png') });
+      if (!mobile) {
+        await press(page.locator('#exportSettings > summary'));
+        const [download] = await Promise.all([page.waitForEvent('download'), press(page.locator('#svgExportBtn'))]);
+        const svg = await readFile(await download.path(), 'utf8');
+        assert.ok(svg.includes('1850\u20131900') && svg.includes(rebased.endValue), 'SVG identifies and uses the selected baseline');
+        await press(page.locator('#exportSettings > summary'));
+      }
+      await press(baselineLabel);
+      assert.deepEqual(await page.evaluate(() => pickerTest.baselineState()), original);
+      await press(baselineLabel);
+      await press(advanced);
+      await press(view);
+      await press(settings);
+      await page.evaluate(() => pickerTest.showAll());
+
       await press(button);
       await menu.waitFor();
       assert.equal(await menu.getByRole('menuitemradio', { name: 'Global Temperature', exact: true })
@@ -97,6 +146,9 @@ async function assertLayout(page, mobile) {
       assert.equal(await page.locator('#datasetTitle').textContent(), 'Northern Hemisphere Temperature');
       assert.equal(await page.locator('#datasetSelect').inputValue(), 'temperature');
       assert(await page.locator('#gistempRegion input[value="temperaturenorth"]').isChecked());
+      assert.equal(await baselineSettings.getAttribute('hidden'), '');
+      const northState = await page.evaluate(() => pickerTest.baselineState());
+      assert.equal(northState.value, northState.source, 'the global offset does not apply to a hemisphere');
 
       await press(button);
       assert.equal(await seaIce.getAttribute('aria-expanded'), 'false');

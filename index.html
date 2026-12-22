@@ -388,6 +388,16 @@
                                     </span>
                                 </div>
                             </section>
+                            <section id="temperatureBaselineSettings" class="settings-group" aria-labelledby="temperatureBaselineTitle" hidden>
+                                <h3 id="temperatureBaselineTitle">Temperature Baseline</h3>
+                                <div class="setting-row">
+                                    <label for="preIndustrialBaselineToggle">Pre-industrial (1850&ndash;1900)</label>
+                                    <span class="switch">
+                                        <input type="checkbox" id="preIndustrialBaselineToggle" autocomplete="off">
+                                        <span class="slider-switch"></span>
+                                    </span>
+                                </div>
+                            </section>
                         </div>
                     </details>
                 </div>
@@ -719,6 +729,8 @@
         import { DATASET_CONFIG, getDatasetByKey, getDatasetPresentation, getObservationTime, hasRenderableData,
             parseDatasetData } from './datasets.mjs';
         import { createDatasetLoader } from './dataset-loader.mjs';
+        import { GISTEMP_PREINDUSTRIAL_BASELINE, GISTEMP_PREINDUSTRIAL_OFFSET, isGistempTable,
+            rebaseGistempToPreindustrial } from './gistemp-data.mjs';
         import { setupDatasetPicker } from './dataset-picker.mjs';
         import { setupAutoHideControls } from './auto-hide-controls.mjs';
         import { buildEmbedCode, buildShareUrl, fetchEmbedLocation, getEmbedLocationName, readEmbedConfig,
@@ -825,6 +837,8 @@
         // UI State
         let localColorMode = 'annual';
         let nonLocalColorMode = 'value';
+        let hasGistempBaseline = false;
+        let usePreIndustrialBaseline = false;
         let timelineTimeout;
         let revealControlsOnTap;
         let dataStatusTimeout;
@@ -853,6 +867,7 @@
             onData: ({ data, input, key, source }) => {
                 videoController.cancel('Export cancelled: the dataset changed.');
                 saveCurrentDatasetPlaybackState();
+                setGistempBaselineAvailable(key === 'temperature' && typeof input === 'string' && isGistempTable(input, 'GLB'));
                 if (key === 'local') {
                     const seriesKey = input.country ? 'country:' + input.country.code
                         : input.station ? 'station:' + input.station.id : localLocationKey(input.location);
@@ -868,6 +883,7 @@
                     applyDatasetUI();
                 }
                 if (!updateDataVisualization(data)) return false;
+                if (key === 'temperature') document.getElementById('infoDescription').textContent = getDatasetDescription(getActiveDataset());
                 restoreOrStartDatasetPlayback();
                 updateSourceLabel(source);
                 return true;
@@ -1166,6 +1182,21 @@
             return getDatasetDisplay(currentDatasetKey, localRange, getLocalTemperatureMode());
         }
 
+        function setGistempBaselineAvailable(available) {
+            hasGistempBaseline = available;
+            document.getElementById('temperatureBaselineSettings').hidden = !available;
+        }
+
+        function usesPreIndustrialBaseline() {
+            return hasGistempBaseline && usePreIndustrialBaseline;
+        }
+
+        function getDatasetDescription(dataset) {
+            return usesPreIndustrialBaseline()
+                ? `Global surface temperature anomalies relative to ${GISTEMP_PREINDUSTRIAL_BASELINE} (estimated using NASA GISS's +${GISTEMP_PREINDUSTRIAL_OFFSET} \u00b0C adjustment).`
+                : dataset.description;
+        }
+
         function getLocalTemperatureMode() {
             return document.querySelector('input[name="localTemperatureDisplay"]:checked').value;
         }
@@ -1185,7 +1216,8 @@
                 ? getLegendPercent(value, legend) : null;
             const coverage = mode === 'annual'
                 ? getYearlyCoverageCaption(seasonalColorModel.yearlyMonthCountAt(year)) : '';
-            legend.caption = [legend.caption, coverage, tip && getProvisionalCaption(tip)].filter(Boolean).join(separator);
+            const baseline = usesPreIndustrialBaseline() ? `vs ${GISTEMP_PREINDUSTRIAL_BASELINE} (estimated)` : '';
+            legend.caption = [legend.caption, baseline, coverage, tip && getProvisionalCaption(tip)].filter(Boolean).join(separator);
             return { legend, legendPercent };
         }
 
@@ -1338,7 +1370,7 @@
             const infoTemp = document.getElementById('infoTemp');
 
             if (metricLabel) metricLabel.innerText = dataset.metricLabel;
-            if (infoDescription) infoDescription.innerText = dataset.description;
+            if (infoDescription) infoDescription.innerText = getDatasetDescription(dataset);
             document.getElementById('infoLocation').textContent = currentDatasetKey === 'local' && localSnapshot
                 ? localSnapshot.location.name.replaceAll('_', ' ') + (localSnapshot.location.isCountry ? ' (representative point)' : '') : '';
             document.getElementById('localTemperatureControls').hidden = currentDatasetKey !== 'local';
@@ -1659,7 +1691,7 @@
                     annotations: document.getElementById('helpersToggle').checked,
                     title: location ? dataset.title + ' - ' + location : dataset.title,
                     subtitle: startYear + '-' + year + ' | ' + dataset.metricLabel,
-                    description: dataset.description,
+                    description: getDatasetDescription(dataset),
                     sourceLabel: dataset.sourceLabel, sourceHref: dataset.sourceHref, licenseHref: dataset.licenseHref,
                     legend, legendPercent, endYear: year, endDate, endValue: formatMetricValue(last.displayValue),
                     endIsProvisional: Boolean(provisionalTip),
@@ -2225,6 +2257,17 @@
                 if (!updateDataVisualization()) return;
                 setPlaybackPosition(restoreTimelinePosition({ date }, timelineStops, timelineDateAt), false);
             });
+            document.getElementById('preIndustrialBaselineToggle').addEventListener('change', ({ target }) => {
+                if (!hasGistempBaseline || videoController.isBusy) {
+                    target.checked = usePreIndustrialBaseline;
+                    return;
+                }
+                const index = animationIndex;
+                usePreIndustrialBaseline = target.checked;
+                if (!updateDataVisualization(undefined, { recenter: false })) return;
+                setPlaybackPosition(index, false);
+                document.getElementById('infoDescription').textContent = getDatasetDescription(getActiveDataset());
+            });
             smoothSpiralSwitch.addEventListener('change', () => updateLineSettings());
             let monthlyColorMode;
             function switchDataset(nextDatasetKey) {
@@ -2629,6 +2672,7 @@
             if (isAnimating) toggleAnimation();
             datasetPlaybackState[currentDatasetKey] = playback;
             currentDatasetKey = nextDatasetKey;
+            setGistempBaselineAvailable(false);
             datasetLoader.clear();
             for (const object of [spiralMesh, spiralLine, endCapMesh, yearLabelsGroup, monthLabelsGroup,
                 tempGridGroup, tempLabelGroup, tempVerticalGroup]) {
@@ -2665,9 +2709,10 @@
             if (interpRow) interpRow.style.display = hasGaps ? 'flex' : 'none';
 
             const shouldInterpolate = document.getElementById('interpolationToggle').checked;
-            const processedData = (dataset.supportsInterpolation && hasGaps && shouldInterpolate)
+            let processedData = (dataset.supportsInterpolation && hasGaps && shouldInterpolate)
                 ? interpolateSparseData(rawData)
                 : rawData;
+            if (usesPreIndustrialBaseline()) processedData = rebaseGistempToPreindustrial(processedData);
 
             if (currentDatasetKey === 'local') localRange = localTemperatureRange(processedData, getLocalTemperatureMode());
             yearIndicatorMesh.visible = document.getElementById('helpersToggle').checked;

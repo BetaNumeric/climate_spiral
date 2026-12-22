@@ -27,6 +27,7 @@ Drag to rotate and scroll or pinch with two fingers to zoom. Double-click or dou
 - **Playback speed** shows how many months (or days for daily data) advance per frame.
 - **Annotations in Front** draws the guides and labels over the spiral in the viewer and in video exports. The option only appears when **Show Annotations** is on. Top-view rings and their value labels have thin black outlines; the rings leave a gap around each value. Straight guides and their labels have no outlines. The annotations still fade as you rotate the view.
 - **3D Tube** switches between a shaded tube and an unlit line. **Line Width** applies to both. Under **Advanced**, Tube Sides and Segments per Month adjust rendering detail, not the number of observations. **Free Camera** enables right-drag to pan.
+- For the NASA GISTEMP global series, **View → Advanced → Temperature Baseline** can show anomalies relative to an estimated 1850–1900 baseline instead of 1951–1980. It adds [NASA's 0.19 °C adjustment](https://data.giss.nasa.gov/gistemp/faq/) without changing the trend or the source file.
 - **Match Heights** uses Global Temperature as the height reference without compressing long records. **Tight Fit** sets each turn's rise to one line width. In a side view, use Shift + scroll or a vertically aligned two-finger pinch to adjust spacing temporarily. Double-click or double-tap restores the preset the gesture replaced. If you selected **Manual** directly, the reset returns to Match Heights.
 - **Data Source** contains manual refresh and file import.
 

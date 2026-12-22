@@ -1,6 +1,17 @@
 const regionNames = { GLB: 'GLOBAL', NH: 'N.HEMISPH.', SH: 'S.HEMISPH.' };
 const tableUnits = 'Land-Ocean Temperature Index in 0.01 degrees Celsius';
 
+export const GISTEMP_PREINDUSTRIAL_BASELINE = '1850\u20131900';
+// NASA GISS estimate (January 2025): https://data.giss.nasa.gov/gistemp/faq/
+export const GISTEMP_PREINDUSTRIAL_OFFSET = 0.19;
+
+export function rebaseGistempToPreindustrial(data) {
+    return data.map(entry => ({
+        ...entry,
+        anomalies: entry.anomalies.map(value => Number.isFinite(value) ? value + GISTEMP_PREINDUSTRIAL_OFFSET : value),
+    }));
+}
+
 export function isGistempTable(text, region) {
     const header = text.trimStart().split('\n', 1)[0].trim().replace(/\s+/g, ' ');
     return Object.hasOwn(regionNames, region) && header === `${regionNames[region]} ${tableUnits} base period: 1951-1980`;
