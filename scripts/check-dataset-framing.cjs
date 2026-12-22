@@ -226,13 +226,29 @@ async function checkTopFit(page, name) {
       const spacingOption = mode => page.locator(`input[name="yearSpacingMode"][value="${mode}"]`);
       const setSpacingMode = mode => spacingOption(mode).evaluate(input => input.click());
       const match = spacingOption('matched');
+      const slider = page.locator('#spacingSlider');
       const heightState = () => page.evaluate(() => framingTest.heightState());
       assert.equal(await match.isChecked(), true);
-      assert.equal(await page.locator('#spacingSlider').isDisabled(), true);
+      assert.equal(await slider.isEnabled(), true);
       const initial = await heightState();
       assert.equal(initial.framingHeight, initial.years * initial.lineWidth);
       assert.equal(initial.spacing, initial.lineWidth, 'Global Temperature uses its Tight Fit pitch');
-      await setSpacingMode('manual');
+      await page.click('#settingsBtn');
+      await page.click('#viewSettings > summary');
+      for (const mode of ['matched', 'tight']) {
+        await setSpacingMode(mode);
+        await slider.focus();
+        assert.equal(await spacingOption(mode).isChecked(), true, 'Focusing the slider preserves the mode');
+        await slider.press('ArrowRight');
+        assert.equal(await spacingOption('manual').isChecked(), true, 'Moving the slider selects Manual');
+        assert.equal((await heightState()).spacing, Number(await slider.inputValue()));
+      }
+      await slider.evaluate(input => {
+        input.value = '0.24';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await page.click('#viewSettings > summary');
+      await page.click('#settingsBtn');
       const datasets = await listBrowserDatasets(page);
       assert.deepEqual(datasets, ['local', 'temperature', 'era5', 'ocean', 'land', 'arcticvolume', 'arctic', 'antarctic',
         'sealevel', 'oceanph', 'co2', 'methane']);
@@ -301,14 +317,13 @@ async function checkTopFit(page, name) {
         assert.ok(Math.abs(state.graphWidth - states[0].graphWidth) < 1e-6, state.dataset + ': graph width');
       }
 
-      const slider = page.locator('#spacingSlider');
       assert.equal(await match.isChecked(), false);
       await slider.evaluate(input => {
         input.value = '0.35';
         input.dispatchEvent(new Event('input', { bubbles: true }));
       });
       await setSpacingMode('matched');
-      assert.equal(await slider.isDisabled(), true);
+      assert.equal(await slider.isEnabled(), true);
       const setWidth = value => page.locator('#thicknessSlider').evaluate((input, value) => {
         input.value = value;
         input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -375,7 +390,7 @@ async function checkTopFit(page, name) {
       assert.equal(tight.spacing, tight.lineWidth);
       assert.equal(tight.meshSpacing, tight.spacing);
       assert.equal(tight.month, before.month);
-      assert.equal(await slider.isDisabled(), true);
+      assert.equal(await slider.isEnabled(), true);
       await page.locator('#tubeToggle').evaluate(input => input.click());
       await setWidth('0.05');
       tight = await heightState();

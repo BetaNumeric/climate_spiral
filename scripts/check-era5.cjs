@@ -169,7 +169,18 @@ window.era5Test = {
       await page.locator('#era5Cadence label').filter({ hasText: 'Daily' }).click();
       await page.waitForFunction(() => era5Test.ready('era5daily'));
       assert.equal(await page.locator('#datasetSelect').inputValue(), 'era5');
-      assert.equal(await page.locator('#speedSlider').inputValue(), '60');
+      const speedSlider = page.locator('#speedSlider');
+      assert.equal(await page.locator('label[for="speedSlider"]').textContent(), 'Playback speed');
+      assert.equal(await speedSlider.inputValue(), '60');
+      assert.equal(await page.locator('#speedValue').textContent(), '60 days/frame');
+      for (const [value, units] of [[1, 'day'], [60, 'days']]) {
+        await speedSlider.evaluate((slider, rate) => {
+          slider.value = rate;
+          slider.dispatchEvent(new Event('input', { bubbles: true }));
+        }, value);
+        assert.equal(await page.locator('#speedValue').textContent(), `${value} ${units}/frame`);
+        assert.equal(await speedSlider.getAttribute('aria-valuetext'), `${value} ${units} per frame`);
+      }
       assert.equal(await page.locator('#tubeToggle').isDisabled(), true);
       const daily = await state();
       assert.equal(daily.count, dailySnapshot.anomalies.length);
@@ -207,7 +218,8 @@ window.era5Test = {
       await page.click('#settingsBtn');
       await page.locator('#era5Cadence label').filter({ hasText: 'Monthly' }).click();
       await page.waitForFunction(() => era5Test.ready('era5'));
-      assert.equal(await page.locator('#speedSlider').inputValue(), '7');
+      assert.equal(await speedSlider.inputValue(), '7');
+      assert.equal(await page.locator('#speedValue').textContent(), '7 months/frame');
       assert.equal(await page.locator('#tubeToggle').isEnabled(), true);
       assert.deepEqual(errors, []);
       await context.close();

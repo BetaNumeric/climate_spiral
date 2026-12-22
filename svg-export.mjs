@@ -3,6 +3,7 @@ import { Color } from './vendor/three/three.mjs';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const colorPattern = /^#[\da-f]{6}$/i;
+const VIEW_SIZE = 1200;
 
 export function getSvgPaths(samples, preserveMonthlyGaps = true) {
     if (!Array.isArray(samples) || samples.length < 2) throw new Error('No spiral is available to export.');
@@ -37,10 +38,11 @@ export function getSvgPaths(samples, preserveMonthlyGaps = true) {
 
 export function createSpiralSvg({ samples, preserveMonthlyGaps = true, lineWidth, monthRadius, months,
     references = [], annotations = true, title, subtitle = '', description = '', sourceLabel, sourceHref, licenseHref,
-    legend, legendPercent = null, endYear, endValue, endDate, endIsProvisional = false }, document = globalThis.document) {
+    legend, legendPercent = null, endYear, endValue, endDate, endIsProvisional = false,
+    transparent = false, size = VIEW_SIZE }, document = globalThis.document) {
     const paths = getSvgPaths(samples, preserveMonthlyGaps);
     if (!Number.isFinite(lineWidth) || lineWidth <= 0 || !Number.isFinite(monthRadius) || monthRadius <= 0
-        || !Array.isArray(months) || months.length !== 12
+        || !Number.isInteger(size) || size < 1 || size > 3840 || !Array.isArray(months) || months.length !== 12
         || references.some(reference => !Number.isFinite(reference.radius) || reference.radius < 0)
         || !legend?.legendStops?.length || legend.legendStops.some(([stop, color]) => !Number.isFinite(stop)
             || stop < 0 || stop > 1 || !colorPattern.test(color))) throw new Error('Invalid SVG export settings.');
@@ -54,9 +56,9 @@ export function createSpiralSvg({ samples, preserveMonthlyGaps = true, lineWidth
         parent.appendChild(element);
         return element;
     };
-    svg.setAttribute('viewBox', '0 0 1200 1200');
-    svg.setAttribute('width', '1200');
-    svg.setAttribute('height', '1200');
+    svg.setAttribute('viewBox', `0 0 ${VIEW_SIZE} ${VIEW_SIZE}`);
+    svg.setAttribute('width', String(size));
+    svg.setAttribute('height', String(size));
     svg.setAttribute('role', 'img');
     svg.setAttribute('aria-labelledby', 'svg-title svg-description');
     svg.setAttribute('font-family', 'Arial, sans-serif');
@@ -68,9 +70,11 @@ export function createSpiralSvg({ samples, preserveMonthlyGaps = true, lineWidth
         projection: 'top-down spiral', through: endDate, colorCaption: legend.caption ?? '',
         samples: samples.length, preserveMonthlyGaps, ...(endIsProvisional && { endIsProvisional }) }));
     const defs = add(svg, 'defs');
-    add(svg, 'rect', { width: 1200, height: 1200, fill: '#000000' });
+    if (!transparent) add(svg, 'rect', { width: VIEW_SIZE, height: VIEW_SIZE, fill: '#000000' });
+    const textOutline = transparent
+        ? { stroke: '#000000', 'stroke-width': 1.5, 'stroke-linejoin': 'round', 'paint-order': 'stroke' } : {};
     const text = (parent, x, y, value, size, color = '#888888', extra = {}) => add(parent, 'text', {
-        x, y, fill: color, 'font-size': size, 'text-anchor': 'middle', 'dominant-baseline': 'middle', ...extra,
+        x, y, fill: color, 'font-size': size, 'text-anchor': 'middle', 'dominant-baseline': 'middle', ...textOutline, ...extra,
     }, value);
     text(svg, 600, 42, title, Math.min(28, 1040 / (Math.max(1, String(title).length) * 0.6)), '#eeeeee', { 'font-weight': 600 });
     text(svg, 600, 77, subtitle, Math.min(17, 1040 / (Math.max(1, String(subtitle).length) * 0.6)), '#aaaaaa');
@@ -97,12 +101,22 @@ export function createSpiralSvg({ samples, preserveMonthlyGaps = true, lineWidth
     }
     if (annotations) {
         const guides = add(svg, 'g', { id: 'reference-guides' });
-        for (const { radius: r } of references) {
-            add(guides, 'circle', { cx, cy, r: r * scale, fill: 'none', stroke: '#808080', 'stroke-width': 0.6 });
-        }
         const referenceLabels = add(svg, 'g', { id: 'reference-labels' });
+        const labelAngle = Math.PI / 4;
+        const fontSize = 14;
+        const measure = document.createElement('canvas').getContext('2d');
+        if (measure) measure.font = `${fontSize}px Arial, sans-serif`;
         for (const { radius: r, label } of references) {
-            text(referenceLabels, cx + r * scale / Math.SQRT2, cy + r * scale / Math.SQRT2, label, 14, '#ffffff',
+            const radius = r * scale;
+            if (radius > 0) {
+                const width = measure?.measureText(label).width ?? label.length * fontSize;
+                const halfGap = Math.min(Math.PI / 2 - 0.01, (width + 10) / (2 * radius));
+                const pointAt = angle => `${number(cx + radius * Math.cos(angle))} ${number(cy + radius * Math.sin(angle))}`;
+                // A long arc leaves the value's gap open without painting over the spiral.
+                const d = `M${pointAt(labelAngle + halfGap)} A${radius} ${radius} 0 1 1 ${pointAt(labelAngle - halfGap)}`;
+                add(guides, 'path', { d, fill: 'none', stroke: '#888888', 'stroke-width': 0.07 * scale, 'stroke-opacity': 0.6 });
+            }
+            text(referenceLabels, cx + radius / Math.SQRT2, cy + radius / Math.SQRT2, label, fontSize, '#ffffff',
                 { stroke: '#000000', 'stroke-width': 1.5, 'stroke-linejoin': 'round', 'paint-order': 'stroke' });
         }
         const labels = add(svg, 'g', { id: 'month-labels' });
@@ -132,4 +146,29 @@ export function createSpiralSvg({ samples, preserveMonthlyGaps = true, lineWidth
     if (legend.caption) text(legendGroup, 600, 1123, legend.caption, 17, '#aaaaaa');
     text(svg, 600, 1165, `Source: ${sourceLabel}`, 16, '#888888');
     return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(svg);
+}
+
+export async function encodeSpiralImage(svg, format) {
+    const source = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+    if (format === 'svg') return source;
+    if (format !== 'png' && format !== 'jpg') throw new Error('Unsupported image format.');
+
+    const url = URL.createObjectURL(source);
+    try {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('Could not create an image canvas.');
+        context.drawImage(image, 0, 0);
+        const type = format === 'jpg' ? 'image/jpeg' : 'image/png';
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, type, 0.92));
+        if (blob?.type !== type) throw new Error('This browser could not encode the selected format.');
+        return blob;
+    } finally {
+        URL.revokeObjectURL(url);
+    }
 }

@@ -608,7 +608,7 @@ a:hover { text-decoration: underline; }
 .settings-layout label { flex: 1; text-align: center; }
 .settings-layout span { padding-block: 8px; }
 #settingsPanel input[type=range] { box-sizing: border-box; margin-inline: 0; }
-#datasetSelect, #cameraViewSelect, #colorMode, #tubeSides, #curveSegments, #embedMode, #videoAdvanced select, #localTemperatureControls select {
+#datasetSelect, #cameraViewSelect, #colorMode, #tubeSides, #curveSegments, #embedMode, #videoAdvanced select, #spiralExportSettings select, #localTemperatureControls select {
     width: 100%;
     min-width: 0;
     height: 38px;
@@ -624,6 +624,7 @@ a:hover { text-decoration: underline; }
 #cameraViewSelect { width: 140px; max-width: 55%; }
 #colorMode { width: 190px; max-width: 65%; }
 #tubeSides, #curveSegments { width: 90px; max-width: 55%; }
+#spiralExportSettings select { width: 160px; max-width: 60%; }
 .setting-row[hidden] { display: none; }
 #singleColor, #embedBackground { width: 42px; height: 30px; padding: 3px; border: 1px solid #555; border-radius: 4px; background: #222; cursor: pointer; }
 #embedBackground:disabled { opacity: 0.45; cursor: default; }
@@ -677,6 +678,7 @@ a:hover { text-decoration: underline; }
 .layout-modes span { display: block; padding: 7px 10px; font-size: 0.8rem; color: #aaa; }
 .spacing-modes label { flex: 1 1 auto; min-width: 0; text-align: center; }
 .spacing-modes span { display: grid; place-content: center; height: 100%; box-sizing: border-box; padding-inline: 5px; }
+.spacing-modes { margin-bottom: 3px; }
 #seaIceSeries label { min-width: 0; }
 #seaIceSeries span {
     display: grid;
@@ -818,7 +820,9 @@ input:checked + .slider-switch:before {
 
 .upload-label:disabled { opacity: 0.45; cursor: default; }
 
-.video-export-row { gap: 12px; flex-wrap: wrap; }
+.video-export-row { flex-wrap: wrap; padding-top: 12px; border-top: 1px solid #333; }
+.video-export-label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+#videoDurationEstimate { color: #aaa; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
 .video-number {
     width: 70px;
     padding: 5px;
@@ -831,6 +835,7 @@ input:checked + .slider-switch:before {
     font-size: 16px;
 }
 #videoAdvanced { margin-bottom: 15px; }
+#spiralExportSettings { margin-bottom: 10px; }
 .settings-section .settings-section > summary { font-size: 0.8rem; font-weight: 400; }
 .settings-section .settings-section > .settings-section-content { padding-bottom: 0; }
 .video-dimensions, .embed-dimensions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 15px; }
@@ -843,6 +848,8 @@ input:checked + .slider-switch:before {
 .video-pause-duration[hidden] { display: none; }
 .video-pause-duration input { width: 74px; }
 .video-path-label { display: block; margin: -4px 0 7px; color: #aaa; font-size: 0.8rem; }
+.video-camera-settings { padding-top: 8px; border-top: 1px solid #333; }
+.video-camera-settings h3 { margin: 0; color: #ddd; }
 .video-step-button {
     width: 34px; height: 36px; padding: 0; border: 1px solid #444; border-radius: 4px;
     background: #222; color: #ccc; cursor: pointer; font: inherit;

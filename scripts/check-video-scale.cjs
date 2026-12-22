@@ -125,6 +125,48 @@ mkdirSync(output, { recursive: true });
       assert.ok((await page.evaluate(() => window.scaleTest.rings()))
         .every(ring => ring.mesh && ring.type === 'TubeGeometry' && ring.tube > 0));
 
+      await page.click('#settingsBtn');
+      await page.click('#exportSettings > summary');
+      const videoOptions = page.locator('#videoAdvanced');
+      const videoSettings = videoOptions.locator('summary');
+      const exportButton = page.locator('#videoExportBtn');
+      const duration = page.locator('.video-export-row #videoDurationEstimate');
+      const preview = videoOptions.getByRole('region', { name: 'Camera path' }).locator('#videoPreviewBtn');
+      assert.equal(await videoSettings.textContent(), 'Video settings');
+      assert.equal(await videoOptions.getAttribute('open'), null);
+      assert.ok(await exportButton.isVisible());
+      assert.match(await duration.textContent(), /^\d+:\d{2}\.\d{2}$/);
+      assert.equal(await page.locator('#videoResolution').isVisible(), false);
+      assert.equal(await preview.isVisible(), false);
+      const actionBounds = await exportButton.boundingBox();
+      const optionsBounds = await videoSettings.boundingBox();
+      const gap = optionsBounds.y - actionBounds.y - actionBounds.height;
+      assert.ok(gap >= 0 && gap <= 24, 'Video settings should sit just below the export button');
+      assert.ok(await page.locator('.settings-body').evaluate(body => body.scrollWidth <= body.clientWidth));
+      await videoSettings.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: join(output, `${name}-video-settings.png`) });
+
+      if (name === 'desktop') {
+        await exportButton.click();
+        await page.waitForFunction(() => document.getElementById('videoExportBtn').textContent === 'Cancel export');
+        assert.equal(await videoOptions.getAttribute('open'), null);
+        await exportButton.click();
+        assert.equal(await exportButton.textContent(), 'Export video');
+      }
+
+      await videoSettings.click();
+      const originalDuration = await duration.textContent();
+      await videoOptions.locator('#videoTransition').fill('3');
+      assert.notEqual(await duration.textContent(), originalDuration);
+      await videoOptions.locator('#videoTransition').fill('2');
+      assert.equal(await duration.textContent(), originalDuration);
+      await preview.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: join(output, `${name}-camera-path-settings.png`) });
+      await preview.click();
+      await page.locator('#videoPreviewBar').waitFor();
+      await page.locator('#videoPreviewStop').click();
+      assert.ok(await preview.isVisible(), 'Stopping preview returns to the camera path controls');
+
       if (name === 'desktop') {
         const comparisons = await page.evaluate(() => {
           return [
@@ -163,9 +205,6 @@ mkdirSync(output, { recursive: true });
           console.log(`${comparison.preset} legend difference: ${(comparison.changedFraction * 100).toFixed(2)}%`);
         }
 
-        await page.click('#settingsBtn');
-        await page.click('#exportSettings > summary');
-        await page.click('#videoAdvanced > summary');
         await page.selectOption('#videoResolution', 'custom');
         await page.fill('#videoWidth', '3840');
         await page.fill('#videoHeight', '2160');

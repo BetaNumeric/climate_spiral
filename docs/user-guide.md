@@ -24,7 +24,8 @@ Drag to rotate and scroll or pinch with two fingers to zoom. Double-click or dou
 ## View Settings
 
 - **Color By** changes the palette, not the geometry or the measured values. Choose Value, Year, Single Color, or [Monthly or Yearly Anomaly](data-methods.md#anomaly-coloring).
-- **Annotations in Front** draws the guides and labels over the spiral in the viewer and in video exports. Top-view rings and their value labels have thin black outlines; the rings leave a gap around each value. Straight guides and their labels have no outlines. The annotations still fade as you rotate the view.
+- **Playback speed** shows how many months (or days for daily data) advance per frame.
+- **Annotations in Front** draws the guides and labels over the spiral in the viewer and in video exports. The option only appears when **Show Annotations** is on. Top-view rings and their value labels have thin black outlines; the rings leave a gap around each value. Straight guides and their labels have no outlines. The annotations still fade as you rotate the view.
 - **3D Tube** switches between a shaded tube and an unlit line. **Line Width** applies to both. Under **Advanced**, Tube Sides and Segments per Month adjust rendering detail, not the number of observations. **Free Camera** enables right-drag to pan.
 - **Match Heights** uses Global Temperature as the height reference without compressing long records. **Tight Fit** sets each turn's rise to one line width. In a side view, use Shift + scroll or a vertically aligned two-finger pinch to adjust spacing temporarily. Double-click or double-tap restores the preset the gesture replaced. If you selected **Manual** directly, the reset returns to Match Heights.
 - **Data Source** contains manual refresh and file import.
@@ -37,9 +38,9 @@ Search for a city, country, or `latitude, longitude`, or tap the location icon t
 
 ## Exporting
 
-- **GLB** exports a 3D model. **SVG** exports a full-history top-down spiral with editable paths, a legend, and source credit. **Show Annotations** controls its guides and labels. Choose **Single Color** for one path per uninterrupted stretch of data.
-- **Video** exports at 30 fps using the playback speed in **View**. It renders frame by frame and downloads automatically, pausing if the tab is hidden. Video export requires a browser with WebCodecs video encoding.
-- **Advanced video settings** let you set the resolution, add a title and legend, and preview or edit the camera path with timed pauses. In portrait, the legend has no panel and the scene stops at the top of the color bar. The default path draws in Spiral Top and moves to Spiral Front.
+- **GLB** exports a 3D model. **2D Spiral** exports a full-history top-down spiral with a legend and source credit. Open **2D spiral settings** to choose editable **SVG**, **PNG**, or **JPG**. PNG and JPG have a selectable square size. SVG and PNG support a transparent background; JPG uses black. **Show Annotations** controls the guides and labels. Choose **Single Color** for one SVG path per uninterrupted stretch of data.
+- **Export video** stays available with **Video settings** collapsed. The estimate beside **Video** uses the playback speed in **View** and includes any camera moves and pauses. Video renders frame by frame at 30 fps and downloads automatically, pausing if the tab is hidden. Video export requires a browser with WebCodecs video encoding.
+- Under **Video settings**, you can set the resolution, add a title and legend, and edit the camera path with timed pauses. Use **Preview** beside **Camera path** to check it before exporting. In portrait, the legend has no panel and the scene stops at the top of the color bar. The default path draws in Spiral Top and moves to Spiral Front.
 
 ## Sharing and Embedding
 

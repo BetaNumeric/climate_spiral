@@ -161,7 +161,15 @@ window.yearLabelTest = {
       await page.screenshot({ path: join(output, name + '-annotations-default.png') });
       await page.locator('#settingsBtn').click();
       await page.locator('#viewSettings > summary').click();
-      await page.locator('label[for="annotationsInFront"]').click();
+      const frontLabel = page.locator('label[for="annotationsInFront"]');
+      const showAnnotations = page.locator('label[for="helpersToggle"]');
+      await frontLabel.click();
+      await showAnnotations.click();
+      assert.equal(await frontLabel.isVisible(), false, 'The layering option is hidden without annotations');
+      assert.equal(await front.isChecked(), true, 'Hiding annotations preserves the layering choice');
+      await showAnnotations.click();
+      assert.equal(await frontLabel.isVisible(), true);
+      assert.equal(await front.isChecked(), true);
       const foregroundLayers = await page.evaluate(() => yearLabelTest.annotations());
       assert.ok(foregroundLayers.every(([depthTest, depthWrite, order]) => !depthTest && !depthWrite && order > 0));
       const foregroundOutlines = await page.evaluate(() => yearLabelTest.referenceOutlines());

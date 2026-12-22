@@ -5,6 +5,7 @@ const { tmpdir } = require('node:os');
 const { chromium } = require('playwright');
 const { logBrowserErrors } = require('./browser-test-hooks.cjs');
 const output = join(tmpdir(), 'climate-svg-export');
+const appUrl = new URL('index.html', process.env.CLIMATE_TEST_URL || 'http://127.0.0.1:8000/');
 const co2Colors = [[280, '#0000ff'], [330, '#ffffff'], [430, '#800080'], [380, '#ff0000']];
 mkdirSync(output, { recursive: true });
 
@@ -56,7 +57,7 @@ window.svgTest = {
       });
       await page.route('**/data/co2_mm_mlo.txt', route => route.fulfill({ contentType: 'text/plain',
         body: co2Colors.map(([ppm], index) => `2000 ${index + 1} ${2000 + (index + 0.5) / 12} ${ppm}`).join('\n') }));
-      await page.goto('http://127.0.0.1:8000/index.html');
+      await page.goto(appUrl.href);
       await page.waitForFunction(() => window.svgTest?.ready());
       await page.evaluate(() => svgTest.pause());
       await page.click('#settingsBtn'); await page.click('#exportSettings > summary');
@@ -92,9 +93,12 @@ window.svgTest = {
             const follows = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
             if (!follows(xml.querySelector('#spiral-data'), guides)
               || !follows(guides, xml.querySelector('#reference-labels'))) throw new Error('Reference circles must overlay the spiral below their labels');
-            for (const circle of guides.children) {
-              if (circle.getAttribute('stroke') !== '#808080' || circle.getAttribute('stroke-width') !== '0.6') {
-                throw new Error('Reference circles must be thin and gray');
+            for (const ring of guides.children) {
+              const arc = ring.getAttribute('d')?.match(/^M([\d.]+) ([\d.]+) A[\d.]+ [\d.]+ 0 1 1 ([\d.]+) ([\d.]+)$/);
+              if (!arc || Number(arc[1]) >= Number(arc[3]) || Number(arc[2]) <= Number(arc[4])
+                || ring.getAttribute('fill') !== 'none' || ring.getAttribute('stroke') !== '#888888'
+                || ring.getAttribute('stroke-opacity') !== '0.6') {
+                throw new Error('Gray reference rings must leave open arcs around their labels');
               }
             }
             for (const label of xml.querySelectorAll('#reference-labels text')) {
@@ -118,7 +122,7 @@ window.svgTest = {
             }
             return { namespace: xml.documentElement.namespaceURI, title: xml.querySelector('title').textContent,
               paths: xml.querySelectorAll('#spiral-data path').length, months: xml.querySelectorAll('#month-labels text').length,
-              guides: xml.querySelectorAll('#reference-guides circle').length, images: xml.querySelectorAll('image, foreignObject, script').length,
+              guides: xml.querySelectorAll('#reference-guides path').length, images: xml.querySelectorAll('image, foreignObject, script').length,
               endColor: xml.querySelector('#color-legend > text:nth-of-type(2)').getAttribute('fill'),
               metadata: JSON.parse(xml.querySelector('metadata').textContent),
               markerPercent: marker ? (Number(marker.getAttribute('x')) + 1 - 180) / 8.4 : null,
@@ -142,6 +146,62 @@ window.svgTest = {
       const original = await download('temperature-value');
       assert.equal(original.checked.months, 12); assert.equal(original.checked.guides, 3);
       assert.notEqual(original.checked.markerPercent, null);
+      const options = page.locator('#spiralExportSettings');
+      const imageButton = page.locator('#svgExportBtn');
+      const format = options.locator('#spiralExportFormat');
+      const size = options.locator('#spiralExportSize');
+      const transparent = options.locator('#spiralExportTransparent');
+      assert.equal(await options.getAttribute('open'), null, 'The direct export works with the settings collapsed');
+      await options.locator('summary').click();
+      assert.equal(await size.isVisible(), false);
+      await transparent.check();
+      const transparentSvg = await download('temperature-transparent-vector');
+      assert.doesNotMatch(transparentSvg.text, /<rect width="1200" height="1200" fill="#000000"/);
+
+      async function downloadRaster(extension, mime, resolution) {
+        await format.selectOption(extension);
+        assert.equal(await imageButton.textContent(), 'Export .' + extension);
+        await size.selectOption(String(resolution));
+        const [file] = await Promise.all([page.waitForEvent('download'), imageButton.click()]);
+        assert.equal(file.suggestedFilename(), 'climate-spiral-temperature.' + extension);
+        assert.ok(await options.isVisible(), 'A download should not dismiss the settings');
+        const path = join(output, name + '-temperature-raster.' + extension);
+        await file.saveAs(path);
+        const bytes = readFileSync(path);
+        if (extension === 'png') assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+        else assert.equal(bytes.subarray(0, 2).toString('hex'), 'ffd8');
+        const decoded = await page.evaluate(async ({ base64, mime }) => {
+          const image = new Image();
+          image.src = 'data:' + mime + ';base64,' + base64;
+          await image.decode();
+          const canvas = document.createElement('canvas');
+          canvas.width = canvas.height = 120;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(image, 0, 0, 120, 120);
+          const pixels = ctx.getImageData(0, 0, 120, 120).data;
+          let visible = 0;
+          for (let i = 0; i < pixels.length; i += 4) {
+            if (pixels[i + 3] > 20 && Math.max(pixels[i], pixels[i + 1], pixels[i + 2]) > 50) visible++;
+          }
+          return { width: image.naturalWidth, height: image.naturalHeight, corner: Array.from(pixels.slice(0, 4)), visible };
+        }, { base64: bytes.toString('base64'), mime });
+        assert.equal(decoded.width, resolution);
+        assert.equal(decoded.height, resolution);
+        assert.ok(decoded.visible > 400, 'The image includes visible spiral and labels');
+        return decoded.corner;
+      }
+
+      assert.deepEqual(await downloadRaster('png', 'image/png', 2400), [0, 0, 0, 0]);
+      await options.locator('label[for="spiralExportTransparent"]').scrollIntoViewIfNeeded();
+      assert.ok(await options.evaluate(element => element.scrollWidth <= element.clientWidth));
+      await page.screenshot({ path: join(output, name + '-image-settings.png') });
+      assert.deepEqual(await downloadRaster('jpg', 'image/jpeg', 1200), [0, 0, 0, 255]);
+      assert.equal(await transparent.isVisible(), false);
+      await format.selectOption('svg');
+      assert.equal(await transparent.isChecked(), true, 'Returning to an alpha-capable format restores the choice');
+      await transparent.uncheck();
+      await options.locator('summary').click();
+
       await page.evaluate(() => svgTest.morph(1));
       const unwrapped = await download('temperature-from-unwrapped');
       assert.equal(unwrapped.text, original.text, 'The vector spiral must not depend on the on-screen layout');
@@ -197,7 +257,7 @@ window.svgTest = {
       await page.screenshot({ path: join(output, name + '-settings.png') });
       assert.ok(await page.locator('#settingsPanel').evaluate(element => element.scrollWidth <= element.clientWidth));
       assert.deepEqual(errors, []);
-      console.log(name + ': native SVG downloads, real datasets and colors, camera/layout independence, scene retention, editable XML, and nonblank rasterization passed');
+      console.log(name + ': SVG, PNG and JPG exports, transparency, dimensions, real dataset colors and scene retention passed');
       await context.close();
     }
   } finally { await browser.close(); }
