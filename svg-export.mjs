@@ -4,6 +4,32 @@ import { Color } from './vendor/three/three.mjs';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const colorPattern = /^#[\da-f]{6}$/i;
 const VIEW_SIZE = 1200;
+const FONT_FAMILY = 'Inter, sans-serif';
+let exportFontPromise;
+
+export function loadSpiralExportFont() {
+    exportFontPromise ??= (async () => {
+        const load = async name => {
+            const response = await fetch(new URL('./vendor/inter/' + name, import.meta.url));
+            if (!response.ok) throw new Error('Inter font assets unavailable.');
+            return response;
+        };
+        const [file, notice] = await Promise.all([load('InterVariable.woff2'), load('LICENSE.txt')]);
+        const [bytes, license] = await Promise.all([file.arrayBuffer(), notice.text()]);
+        const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(new Blob([bytes], { type: 'font/woff2' }));
+        });
+        await document.fonts?.load('14px Inter').catch(() => {});
+        return { dataUrl, license };
+    })().catch(() => {
+        exportFontPromise = undefined;
+        return null;
+    });
+    return exportFontPromise;
+}
 
 export function getSvgPaths(samples, preserveMonthlyGaps = true) {
     if (!Array.isArray(samples) || samples.length < 2) throw new Error('No spiral is available to export.');
@@ -39,7 +65,7 @@ export function getSvgPaths(samples, preserveMonthlyGaps = true) {
 export function createSpiralSvg({ samples, preserveMonthlyGaps = true, lineWidth, monthRadius, months,
     references = [], annotations = true, title, subtitle = '', description = '', sourceLabel, sourceHref, licenseHref,
     legend, legendPercent = null, endYear, endValue, endDate, endIsProvisional = false,
-    transparent = false, size = VIEW_SIZE }, document = globalThis.document) {
+    transparent = false, size = VIEW_SIZE, font = null }, document = globalThis.document) {
     const paths = getSvgPaths(samples, preserveMonthlyGaps);
     if (!Number.isFinite(lineWidth) || lineWidth <= 0 || !Number.isFinite(monthRadius) || monthRadius <= 0
         || !Number.isInteger(size) || size < 1 || size > 3840 || !Array.isArray(months) || months.length !== 12
@@ -61,12 +87,15 @@ export function createSpiralSvg({ samples, preserveMonthlyGaps = true, lineWidth
     svg.setAttribute('height', String(size));
     svg.setAttribute('role', 'img');
     svg.setAttribute('aria-labelledby', 'svg-title svg-description');
-    svg.setAttribute('font-family', 'Arial, sans-serif');
+    svg.setAttribute('font-family', FONT_FAMILY);
+    if (font && /^data:font\/woff2;base64,[A-Za-z0-9+/]+={0,2}$/.test(font.dataUrl)) {
+        add(svg, 'style', {}, `@font-face { font-family: Inter; font-weight: 100 900; src: url("${font.dataUrl}") format("woff2"); }`);
+    }
     add(svg, 'title', { id: 'svg-title' }, title);
     add(svg, 'desc', { id: 'svg-description' }, `${description} Full-history top-down spiral; no 3D lighting or playback highlight. ${sourceLabel}: ${sourceHref}`
         + (licenseHref ? `. Data licence: ${licenseHref}` : ''));
     add(svg, 'metadata', {}, JSON.stringify({ source: sourceLabel, sourceUrl: sourceHref,
-        ...(licenseHref && { licenseUrl: licenseHref }),
+        ...(licenseHref && { licenseUrl: licenseHref }), ...(font && { fontLicense: font.license }),
         projection: 'top-down spiral', through: endDate, colorCaption: legend.caption ?? '',
         samples: samples.length, preserveMonthlyGaps, ...(endIsProvisional && { endIsProvisional }) }));
     const defs = add(svg, 'defs');
@@ -105,7 +134,7 @@ export function createSpiralSvg({ samples, preserveMonthlyGaps = true, lineWidth
         const labelAngle = Math.PI / 4;
         const fontSize = 14;
         const measure = document.createElement('canvas').getContext('2d');
-        if (measure) measure.font = `${fontSize}px Arial, sans-serif`;
+        if (measure) measure.font = `${fontSize}px ${FONT_FAMILY}`;
         for (const { radius: r, label } of references) {
             const radius = r * scale;
             if (radius > 0) {

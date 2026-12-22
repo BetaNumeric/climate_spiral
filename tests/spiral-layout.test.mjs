@@ -2,7 +2,34 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calendarYear, yearlySegments, monthlyGraphSamples, layoutEase, graphLayout, unrollPolar, unrollFrame,
   monthLabelOpacity, graphYearLabelOffset, verticalGuidePosition, isConnectedDataSegment, fitTopHalfHeight,
-  matchedYearSpacing, yearLabelInterval } from '../spiral-layout.mjs';
+  matchedYearSpacing, yearLabelInterval, referenceGuideGap } from '../spiral-layout.mjs';
+
+test('reference ring gaps follow the labels and clear both ends of a straight guide', () => {
+  const layout = graphLayout(5, 20);
+  for (const radius of [5, 12, 20]) {
+    const wrapped = referenceGuideGap(radius, 3, 0, 0, layout);
+    assert.equal(wrapped.phase, 0.375);
+    assert.equal(wrapped.wrap, 1);
+    assert.equal(wrapped.visibility, 1);
+    assert.ok(Math.abs(wrapped.halfWidth * 4 * Math.PI * radius - 3) < 1e-8);
+    const opening = referenceGuideGap(radius, 3, Math.PI / 4, 0.5, layout);
+    assert.equal(opening.phase, 0.125);
+    assert.equal(opening.wrap, 0);
+    const straight = referenceGuideGap(radius, 5, Math.PI / 4, 1, layout);
+    assert.ok(straight.phase + straight.halfWidth < 0);
+    assert.equal(straight.wrap, 0);
+    assert.equal(straight.visibility, 1);
+  }
+});
+
+test('rotating across an open seam fades both the value label and its gap', () => {
+  const layout = graphLayout(5, 20);
+  const seam = 0.75 * Math.PI;
+  for (const offset of [-0.0001, 0, 0.0001]) {
+    assert.ok(referenceGuideGap(10, 3, seam + offset, 0.3, layout).visibility < 0.01);
+    assert.equal(referenceGuideGap(10, 3, seam + offset, 0, layout).visibility, 1);
+  }
+});
 
 test('matched year spacing stretches short records but leaves room for the line in long records', () => {
   assert.equal(matchedYearSpacing(10, 0.24, 35, 1), 1);

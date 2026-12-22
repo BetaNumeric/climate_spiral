@@ -60,12 +60,43 @@ window.yearLabelTest = {
       const guide = tempGridGroup.children.find(node => node !== ring && node.referenceRadius === ring.referenceRadius);
       return { visible: ring.visible, color: ring.material.color.getHex(),
         extraWidth: ring.geometry.parameters.radius - guide.geometry.parameters.radius,
-        sameGap: ring.geometry.index.array.every((value, i) => value === guide.geometry.index.array[i]),
+        sameGap: ring.guideGap === guide.guideGap,
         behindLine: ring.renderOrder < guide.renderOrder };
     });
   },
-  annotationPixels(baseline) {
+  guideGapAt(mix, azimuth) {
+    layoutTransition = null;
+    layoutMix = mix;
+    applyLayout();
+    controls.enableDamping = false;
+    const distance = activeCamera.position.distanceTo(controls.target);
+    activeCamera.position.copy(controls.target).add(new THREE.Vector3().setFromSphericalCoords(distance, 0.05, azimuth));
+    controls.update();
     drawScene();
+    const label = tempLabelGroup.children[0];
+    const ring = tempGridGroup.children[0];
+    const [phase, halfWidth, wrap, visibility] = ring.guideGap.toArray();
+    const at = unrollPolar(label.referenceRadius, phase, mix, monthlyLayout);
+    return { phase, halfWidth, wrap, visibility, shared: label.guideGap === ring.guideGap,
+      error: Math.hypot(label.position.x - layoutFrame.x - at.x, label.position.z - layoutFrame.z - at.z) };
+  },
+  labelOcclusion(mix) {
+    setPlaybackPosition(0);
+    this.guideGapAt(mix, 0);
+    // Transparent parts of a label must leave the same ring pixels as no label at all.
+    const labels = [yearIndicatorMesh, ...tempLabelGroup.children, ...monthLabelsGroup.children, ...yearLabelsGroup.children]
+      .filter(label => label.visible);
+    for (const label of labels) label.material.opacity = 0;
+    this.annotationPixels(true, false);
+    for (const label of labels) label.visible = false;
+    const missing = this.annotationPixels(false, false);
+    for (const label of labels) label.visible = true;
+    drawScene();
+    return missing;
+  },
+  annotationPixels(baseline, update = true) {
+    if (update) drawScene();
+    else renderer.render(scene, activeCamera);
     const canvas = document.createElement('canvas'); canvas.width = 640; canvas.height = 480;
     const context = canvas.getContext('2d'); context.drawImage(renderer.domElement, 0, 0, 640, 480);
     const pixels = context.getImageData(0, 0, 640, 480).data;
@@ -133,6 +164,9 @@ window.yearLabelTest = {
       const page = await context.newPage();
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
+      page.on('console', message => {
+        if (message.type() === 'error' && message.text().includes('THREE.WebGLProgram')) errors.push(message.text());
+      });
       await page.route('**/index.html', async route => {
         const response = await route.fetch();
         await route.fulfill({ response, body: (await response.text()).replace('// --- Configuration ---', hooks + '// --- Configuration ---') });
@@ -153,6 +187,12 @@ window.yearLabelTest = {
       assert.ok(normalOutlines.length > 0 && normalOutlines.every(({ dark, sideCopies }) => dark === 0 && sideCopies === 0));
       const normalSideLabels = await page.evaluate(() => yearLabelTest.referenceOutlines(true));
       assert.ok(normalSideLabels.every(({ dark, sideCopies }) => dark === 0 && sideCopies === 2));
+      for (const mix of [0.01, 0.3, 0.6]) {
+        const missing = await page.evaluate(mix => yearLabelTest.labelOcclusion(mix), mix);
+        assert.equal(missing, 0, 'Transparent label pixels must not punch holes in the guides at mix ' + mix);
+        await page.screenshot({ path: join(output, name + '-rings-' + mix + '.png') });
+      }
+      await page.evaluate(() => yearLabelTest.guideGapAt(0, 0));
       await page.evaluate(() => { yearLabelTest.pauseAtEnd(); yearLabelTest.annotationPixels(true); });
       const defaultGuides = await page.evaluate(() => yearLabelTest.guideOutlines());
       assert.ok(defaultGuides.length > 0 && defaultGuides.every(guide => guide.children === 0 && guide.radius === 0.042));
@@ -180,6 +220,18 @@ window.yearLabelTest = {
       await page.locator('#settingsBtn').click();
       assert.ok(await page.evaluate(() => yearLabelTest.annotationPixels(false)) > 30, 'Foreground guides should change the rendered spiral');
       await page.screenshot({ path: join(output, name + '-annotations-front.png') });
+      for (const azimuth of [0, Math.PI / 4]) {
+        for (const mix of [0, 0.3, 0.55, 0.85, 1, 0.55, 0]) {
+          const gap = await page.evaluate(({ mix, azimuth }) => yearLabelTest.guideGapAt(mix, azimuth), { mix, azimuth });
+          assert.ok(gap.shared && gap.error < 1e-6, 'The ring gap must stay aligned with its label through the morph');
+          if (mix === 1) assert.ok(gap.phase + gap.halfWidth < 0 && gap.wrap === 0, 'The straight guide has no gap');
+        }
+      }
+      const seam = await page.evaluate(() => yearLabelTest.guideGapAt(0.3, 0.75 * Math.PI));
+      assert.ok(seam.visibility < 0.01, 'The label and gap fade at the opening');
+      await page.evaluate(() => yearLabelTest.guideGapAt(0.5, 0.25));
+      await page.screenshot({ path: join(output, name + '-reference-gaps-transition.png') });
+      await page.evaluate(() => { yearLabelTest.guideGapAt(0, 0); yearLabelTest.pauseAtEnd(); });
       await page.evaluate(() => yearLabelTest.zoomIn());
       await page.screenshot({ path: join(output, name + '-labels-zoomed.png') });
       await page.evaluate(() => yearLabelTest.pauseAtEnd());

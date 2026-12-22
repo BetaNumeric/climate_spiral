@@ -19,7 +19,7 @@ Click the dataset title to switch records, or use **Dataset** in Settings. The t
 
 Drag to rotate and scroll or pinch with two fingers to zoom. Double-click or double-tap with one finger to toggle top and front; from other angles or a zoomed or rotated top view, it first resets to the default top view. Double-right-click or double-tap with two fingers to move from top to front, then cycle the side views. The camera snaps to nearby preset angles. On mobile, tap outside Settings to close it. When a system gesture takes precedence, use the layout switch or **View → Advanced → Camera View** instead.
 
-**Auto-Hide Controls** fades each control group in when the pointer or keyboard focus approaches; tap the canvas to reveal the controls on touch screens. To install the app, use your browser's **Add to Home Screen** command. The viewer and bundled data can work offline after an initial online load.
+**View → Advanced → Interface → Auto-Hide Controls** fades each control group in when the pointer or keyboard focus approaches; tap the canvas to reveal the controls on touch screens. To install the app, use your browser's **Add to Home Screen** command. The viewer and bundled data can work offline after an initial online load.
 
 ## View Settings
 

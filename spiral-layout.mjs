@@ -145,3 +145,22 @@ export function unrollFrame(progress, layout) {
       + Math.sin(Math.PI * progress) ** 2 * layout.width * 0.08,
   };
 }
+
+export function referenceGuideGap(radius, labelWidth, azimuth, bend, layout) {
+  const turn = 2 * Math.PI;
+  const wrapped = 0.375 - azimuth / turn;
+  const phaseOnRing = wrapped - Math.floor(wrapped);
+  const length = Math.max(1e-6, turn * radius * (1 - bend) + layout.width * bend);
+  const width = labelWidth * (1 + 0.25 * bend);
+  const release = layoutEase((bend - 0.55) / 0.45);
+  const wrap = 1 - layoutEase(bend * 8);
+  // Fade near the opening so rotating across it never jumps a visible label between the ends.
+  const seamDistance = Math.min(phaseOnRing, 1 - phaseOnRing) * length;
+  const visibility = 1 - (1 - wrap) * (1 - release) * (1 - layoutEase(seamDistance / (width / 2)));
+  const overhang = Math.max(2.6, width / 2 + 0.25);
+  return {
+    phase: phaseOnRing * (1 - bend) - release * overhang / length,
+    halfWidth: Math.min(0.24, width / (2 * length)),
+    wrap, visibility,
+  };
+}

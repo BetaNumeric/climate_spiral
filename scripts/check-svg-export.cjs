@@ -83,6 +83,11 @@ window.svgTest = {
         const checked = await page.evaluate(async text => {
           const xml = new DOMParser().parseFromString(text, 'image/svg+xml');
           if (xml.querySelector('parsererror')) throw new Error('Malformed SVG');
+          const font = xml.querySelector('style')?.textContent;
+          if (xml.documentElement.getAttribute('font-family') !== 'Inter, sans-serif'
+            || !font?.includes('font-family: Inter') || !font.includes('data:font/woff2;base64,')) {
+            throw new Error('2D exports must carry their own copy of the viewer font.');
+          }
           const marker = xml.querySelector('#legend-marker');
           if (marker && (marker.getAttribute('fill') !== '#ffffff' || marker.hasAttribute('stroke')
             || marker.getAttribute('width') !== '2' || marker.getAttribute('height') !== '24')) {
@@ -130,6 +135,7 @@ window.svgTest = {
           } finally { URL.revokeObjectURL(url); }
         }, text);
         assert.equal(checked.namespace, 'http://www.w3.org/2000/svg');
+        assert.match(checked.metadata.fontLicense, /SIL OPEN FONT LICENSE/);
         assert.ok(checked.paths > 0 && checked.lit > 2000);
         assert.ok(checked.titlePixels > 100 && checked.headlinePixels > 100, 'SVG titles and readouts must be visible: ' + label);
         assert.equal(checked.images, 0);
@@ -137,7 +143,7 @@ window.svgTest = {
         else assert.ok(checked.markerPercent !== null && Math.abs(checked.markerPercent - expectedPercent) < 1e-8,
           'Marker must match the final recorded month, not the paused timeline position');
         assert.equal(checked.width, 1200); assert.equal(checked.height, 1200);
-        assert.ok(!/NaN|Infinity|undefined/.test(text));
+        assert.ok(!/NaN|Infinity|undefined/.test(text.replace(/data:font\/woff2;base64,[A-Za-z0-9+/=]+/, '')));
         writeFileSync(join(output, name + '-' + label + '.png'), Buffer.from(checked.png, 'base64'));
         if (!await page.locator('#settingsPanel').isVisible()) await page.click('#settingsBtn');
         return { text, checked };

@@ -183,7 +183,11 @@ async function assertLayout(page, mobile) {
       assert(await page.locator('#localSearch').isVisible());
       const autoHideToggle = page.locator('#autoHideControlsToggle');
       const autoHideLabel = page.locator('label[for="autoHideControlsToggle"]');
-      const view = page.locator('#viewSettings > summary');
+      const openInterface = async () => {
+        await press(page.locator('#viewSettings > summary'));
+        assert.equal(await autoHideLabel.isVisible(), false);
+        await press(page.locator('#advancedSettings > summary'));
+      };
       const waitForControls = (visible = [], timeline = false) => page.waitForFunction(({ visible, timeline }) => {
         const controls = document.querySelectorAll('#datasetHeader, #transportGroup, #buttonGroup');
         return [...controls].every(control => control.classList.contains('control-hidden') !== visible.includes(control.id))
@@ -193,7 +197,7 @@ async function assertLayout(page, mobile) {
         const { x, y, width, height } = await page.locator('#' + id).boundingBox();
         await page.mouse.move(x + width / 2, y + height / 2 - (id === 'timelineContainer' ? 20 : 0));
       };
-      await press(view);
+      await openInterface();
       await press(autoHideLabel);
       assert.equal(await autoHideToggle.isChecked(), true);
       await page.reload();
@@ -230,7 +234,7 @@ async function assertLayout(page, mobile) {
       }
       await press(page.locator('#settingsBtn'));
       assert(await page.locator('#datasetSelect').isVisible());
-      await press(view);
+      await openInterface();
       await press(autoHideLabel);
       assert.equal(await autoHideToggle.isChecked(), false);
       assert.equal(await button.evaluate(opener => opener.closest('#datasetHeader').classList.contains('control-hidden')), false);
