@@ -52,11 +52,44 @@ export function graphYearLabelOffset(azimuth, layout) {
     + Math.abs(Math.sin(azimuth)) * halfDepth + 3.4;
 }
 
+export function yearColumnOffset(azimuth, progress, layout, frame, spiralOffset) {
+  const end = graphYearLabelOffset(azimuth, layout);
+  if (progress === 0) return spiralOffset;
+  if (progress === 1) return end;
+
+  // Follow the projected right edge, even when the opening arc bulges beyond both layouts.
+  const x = Math.cos(azimuth), z = -Math.sin(azimuth);
+  const point = {};
+  const padding = spiralOffset - layout.maxRadius;
+  let offset = spiralOffset + (end - spiralOffset) * progress;
+  const blend = 4 * progress * (1 - progress);
+  for (const radius of [layout.minRadius, layout.maxRadius]) {
+    for (let step = 0; step <= 32; step++) {
+      unrollPolar(radius, step / 32, progress, layout, point);
+      const edge = (point.x + frame.x) * x + (point.z + frame.z) * z + padding;
+      // Round the maximum so switching between the two ends doesn't jolt the column.
+      const overlap = Math.max(0, blend - Math.abs(edge - offset));
+      offset = Math.max(edge, offset) + overlap * overlap / (4 * blend);
+    }
+  }
+  return offset;
+}
+
+const GUIDE_EDGE_BLEND = 0.2;
+
+export function verticalGuideOpacity(side, azimuth, progress) {
+  // The mirrored scale would reverse its tick order when this projected spacing reaches zero.
+  const direction = side * Math.sin(azimuth);
+  const spacing = 1 - progress * (1 - direction);
+  const keep = layoutEase(direction / GUIDE_EDGE_BLEND);
+  return keep + (1 - keep) * layoutEase(spacing);
+}
+
 export function verticalGuidePosition(radius, side, azimuth, progress, layout, target = {}) {
   const x = side * radius * Math.cos(azimuth);
   const z = -side * radius * Math.sin(azimuth);
   // Change edges only around the front/back, where the value guides fade out.
-  const farSide = 2 * layoutEase((Math.sin(azimuth) / 0.2 + 1) / 2) - 1;
+  const farSide = 2 * layoutEase((Math.sin(azimuth) / GUIDE_EDGE_BLEND + 1) / 2) - 1;
   target.x = x + (-farSide * layout.width / 2 - x) * progress;
   target.z = z + (layout.center - radius - z) * progress;
   return target;

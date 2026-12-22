@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calendarYear, yearlySegments, monthlyGraphSamples, layoutEase, graphLayout, unrollPolar, unrollFrame,
-  monthLabelOpacity, graphYearLabelOffset, verticalGuidePosition, isConnectedDataSegment, fitTopHalfHeight,
-  matchedYearSpacing, yearLabelInterval, referenceGuideGap } from '../spiral-layout.mjs';
+  monthLabelOpacity, graphYearLabelOffset, verticalGuidePosition, verticalGuideOpacity, isConnectedDataSegment, fitTopHalfHeight,
+  matchedYearSpacing, yearLabelInterval, referenceGuideGap, yearColumnOffset } from '../spiral-layout.mjs';
 
 test('reference ring gaps follow the labels and clear both ends of a straight guide', () => {
   const layout = graphLayout(5, 20);
@@ -78,6 +78,25 @@ test('tubes and thin lines retain missing months and split only the graph year b
     assert.equal(isConnectedDataSegment(january, march, splitYears), false);
     assert.equal(isConnectedDataSegment({ ...december, missing: true }, close, splitYears), false);
     assert.equal(isConnectedDataSegment(december, { ...close, missing: true }, splitYears), false);
+  }
+});
+
+test('vertical scales fade as a group before reversing tick order, without flashing back', () => {
+  for (const degrees of [0, 5, 15, 60, 90, 150, 180, 240, 270, 350]) {
+    const azimuth = degrees * Math.PI / 180;
+    for (const side of [-1, 1]) {
+      let previous = verticalGuideOpacity(side, azimuth, 0);
+      assert.equal(previous, 1);
+      for (let frame = 1; frame <= 240; frame++) {
+        const progress = layoutEase(frame / 240);
+        const opacity = verticalGuideOpacity(side, azimuth, progress);
+        assert.ok(opacity <= previous + 1e-12 && previous - opacity < 0.03);
+        const direction = side * Math.sin(azimuth);
+        if (1 - progress + progress * direction <= 0) assert.ok(opacity < 1e-12);
+        if (direction > 0.2) assert.equal(opacity, 1);
+        previous = opacity;
+      }
+    }
   }
 });
 
@@ -209,6 +228,27 @@ test('month labels fade gradually through overlap instead of disappearing at fir
     const opacity = monthLabelOpacity(step / 100);
     assert.ok(opacity >= previous && opacity - previous < 0.03);
     previous = opacity;
+  }
+});
+
+test('the year column clears both edges of the bending spiral from either side', () => {
+  const layout = graphLayout(5, 20);
+  for (let degree = -180; degree <= 180; degree += 15) {
+    const azimuth = degree * Math.PI / 180;
+    for (let step = 0; step <= 40; step++) {
+      const mix = step / 40;
+      const frame = unrollFrame(mix, layout);
+      const offset = yearColumnOffset(azimuth, mix, layout, frame, 22);
+      if (!step) assert.equal(offset, 22);
+      if (step === 40) assert.equal(offset, graphYearLabelOffset(azimuth, layout));
+      for (const radius of [5, 20]) {
+        for (let sample = 0; sample <= 96; sample++) {
+          const point = unrollPolar(radius, sample / 96, mix, layout);
+          const right = (point.x + frame.x) * Math.cos(azimuth) - (point.z + frame.z) * Math.sin(azimuth);
+          assert.ok(offset - right > 1.9);
+        }
+      }
+    }
   }
 });
 

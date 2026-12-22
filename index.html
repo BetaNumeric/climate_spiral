@@ -723,7 +723,7 @@
         import { OrbitControls } from './vendor/three/OrbitControls.mjs';
         import { createSpiralSvg, encodeSpiralImage, loadSpiralExportFont } from './svg-export.mjs';
         import { calendarYear, layoutEase, graphLayout, unrollPolar, unrollFrame, areAdjacentMonths,
-            monthLabelOpacity, graphYearLabelOffset, verticalGuidePosition, fitTopHalfHeight, matchedYearSpacing,
+            monthLabelOpacity, yearColumnOffset, verticalGuidePosition, verticalGuideOpacity, fitTopHalfHeight, matchedYearSpacing,
             yearLabelInterval, referenceGuideGap } from './spiral-layout.mjs';
         import { VIDEO_EXPORT_FPS } from './video-export.mjs';
         import { DATASET_CONFIG, getDatasetByKey, getDatasetPresentation, getObservationTime, hasRenderableData,
@@ -2865,35 +2865,23 @@
             if (!tempVerticalGroup) return;
             const bend = layoutMix;
             activeCamera.updateMatrixWorld();
-            tempVerticalGroup.position.set(layoutFrame.x, 0, layoutFrame.z);
+            // Both guide endpoints are already centered. Only the bending arc needs layoutFrame.
             const point = {};
-            const primaryLabels = [], secondaryLabels = [];
-            tempVerticalGroup.children.forEach(child => {
-                verticalGuidePosition(child.referenceRadius, child.guideSide, azimuth, bend, monthlyLayout, point);
-                child.position.x = point.x;
-                child.position.z = point.z;
-                if (child.name === 'vLabel') {
-                    child.quaternion.copy(activeCamera.quaternion);
-                    (child.guideSide === 1 ? primaryLabels : secondaryLabels).push(child);
+            for (const side of [1, -1]) {
+                const guides = tempVerticalGroup.children.filter(child => child.guideSide === side);
+                const labels = [];
+                for (const child of guides) {
+                    verticalGuidePosition(child.referenceRadius, side, azimuth, bend, monthlyLayout, point);
+                    child.position.x = point.x;
+                    child.position.z = point.z;
+                    if (child.name === 'vLabel') {
+                        child.quaternion.copy(activeCamera.quaternion);
+                        labels.push(child);
+                    }
                 }
-            });
-            // Perspective can separate label heights even when the vertical guides overlap.
-            const primaryOpacity = sideOpacity * THREE.MathUtils.lerp(1, projectedLabelOpacity(primaryLabels, true), bend);
-            const secondaryOpacity = sideOpacity * THREE.MathUtils.lerp(1, projectedLabelOpacity(secondaryLabels, true), bend);
-            const preferPrimary = layoutEase((Math.sin(azimuth) / 0.2 + 1) / 2);
-            const mergeMix = layoutEase(bend * 2);
-            for (let i = 0; i < primaryLabels.length; i++) {
-                // Also fade crossings between different values as the two sets converge.
-                const primaryClearance = Math.min(...secondaryLabels.map(label => projectedLabelOpacity([primaryLabels[i], label])));
-                const secondaryClearance = Math.min(...primaryLabels.map(label => projectedLabelOpacity([secondaryLabels[i], label])));
-                for (let childIndex = 0; childIndex < 4; childIndex++) {
-                    const child = tempVerticalGroup.children[i * 4 + childIndex];
-                    const primary = child.guideSide === 1;
-                    const merge = mergeMix * (1 - (primary ? primaryClearance : secondaryClearance));
-                    child.material.opacity = (primary ? primaryOpacity : secondaryOpacity)
-                        * 0.6
-                        * (1 - merge * (primary ? 1 - preferPrimary : preferPrimary));
-                }
+                const fade = sideOpacity * verticalGuideOpacity(side, azimuth, bend);
+                const clearance = fade && bend ? THREE.MathUtils.lerp(1, projectedLabelOpacity(labels, true), bend) : 1;
+                for (const child of guides) child.material.opacity = 0.6 * fade * clearance;
             }
         }
 
@@ -3100,9 +3088,6 @@
             scene.add(yearLabels);
             yearLabelsGroup = yearLabels;
             updateYearLabels();
-            yearLabels.children.forEach(label => {
-                label.layoutSource = label.position.clone();
-            });
             
             const endCapGeo = new THREE.CircleGeometry(tubeRadius, radialSegments);
             const endCapMat = new THREE.MeshStandardMaterial({
@@ -3229,7 +3214,9 @@
             // A taller timeline needs more vertical room, not more horizontal room.
             const spiralWidth = 2 * (getYearLabelRadius() + 2.5);
             const graphWidth = Math.min(verticalFrustum, 2 * layoutFrame.radius);
-            const horizontalFrustum = THREE.MathUtils.lerp(spiralWidth, graphWidth, bend);
+            // Reserve room for the wide part of the fold on narrow screens, without tracking each moving edge.
+            const foldWidth = monthlyLayout.width * 0.45 * Math.sin(Math.PI * bend) * Math.sin(polar);
+            const horizontalFrustum = THREE.MathUtils.lerp(spiralWidth, graphWidth, bend) + foldWidth;
             const referenceHeight = getMatchedHeight(2 * DEFAULT_TUBE_RADIUS);
             const stackWeight = THREE.MathUtils.smoothstep(spiralHeight, referenceHeight, 2 * referenceHeight);
             const sideFit = getSideFitHalfHeight() * THREE.MathUtils.lerp(1, stackScale, stackWeight);
@@ -3394,14 +3381,12 @@
             tubeUnlitMix.value = layoutMix * (1 - THREE.MathUtils.smoothstep(sideAngle, 0, SIDE_LIGHTING_FADE));
 
             if (yearLabelsGroup) {
-                const bend = layoutMix;
-                const graphOffset = graphYearLabelOffset(azimuthAngle, monthlyLayout);
+                const offset = yearColumnOffset(azimuthAngle, layoutMix, monthlyLayout, layoutFrame, getYearLabelRadius());
                 yearLabelsGroup.children.forEach(sprite => {
                     sprite.material.opacity = opacityFade;
-                    sprite.position.x = THREE.MathUtils.lerp(sprite.layoutSource.x, graphOffset, bend);
+                    sprite.position.x = offset;
                     sprite.position.z = 0;
                 });
-                yearLabelsGroup.position.set(layoutFrame.x, 0, layoutFrame.z);
                 yearLabelsGroup.rotation.y = azimuthAngle;
             }
             

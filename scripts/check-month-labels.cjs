@@ -6,6 +6,7 @@ const { chromium } = require('playwright');
 
 const output = join(tmpdir(), 'climate-month-labels');
 const cameraOnly = process.argv.includes('--camera-only');
+const guidesOnly = process.argv.includes('--guides-only');
 mkdirSync(output, { recursive: true });
 const hooks = `
 window.monthTest = {
@@ -15,7 +16,13 @@ window.monthTest = {
     updateDataVisualization();
     this.graph(false);
   },
-  intermediate(mix) { layoutTransition = null; layoutMix = mix; applyLayout(); },
+  intermediate(mix) {
+    layoutTransition = null;
+    activeCamera.zoom = 1;
+    activeCamera.updateProjectionMatrix();
+    layoutMix = mix;
+    applyLayout();
+  },
   camera: () => ({ moving: cameraController.isAnimating, polar: controls.getPolarAngle(),
     azimuth: controls.getAzimuthalAngle(), enabled: controls.enabled, zoom: activeCamera.zoom,
     distance: activeCamera.position.distanceTo(controls.target), target: controls.target.toArray() }),
@@ -61,8 +68,10 @@ window.monthTest = {
       mesh: spiralMesh.uuid,
       width: monthlyLayout.width,
       guidesVisible: tempVerticalGroup.visible,
-      allGuides: tempVerticalGroup.children.map(child => ({ id: child.uuid, x: child.position.x,
-        z: child.position.z, opacity: child.material.opacity, side: child.guideSide })),
+      allGuides: tempVerticalGroup.children.map(child => {
+        const { x, z } = child.getWorldPosition(new THREE.Vector3());
+        return { id: child.uuid, x, z, opacity: child.material.opacity, side: child.guideSide };
+      }),
       guideTargets: getReferenceValues().map(value => monthlyLayout.center - getSpiralRadius(value)),
       guides: tempVerticalGroup.children.filter(child => child.guideSide === (Math.sin(controls.getAzimuthalAngle()) >= 0 ? 1 : -1)).map(child => ({
         label: child.name === 'vLabel', x: child.position.x, z: child.position.z,
@@ -76,6 +85,8 @@ window.monthTest = {
         facing: Math.abs(label.quaternion.dot(activeCamera.quaternion)),
       })),
       yearGap: Math.min(...yearLabelsGroup.children.map(label => label.getWorldPosition(new THREE.Vector3()).dot(right))) - graphRight,
+      yearRight: yearLabelsGroup.children[0].getWorldPosition(new THREE.Vector3()).dot(right) + 1.8,
+      cameraRight: activeCamera.right,
       observations: timelineStops.map(stop => {
         const point = generatedGeometryData[stop / (CONFIG.radialSegments * 6)];
         return [point.decimalYear, point.anomaly];
@@ -109,7 +120,7 @@ window.monthTest = {
         const response = await route.fetch();
         await route.fulfill({ response, body: (await response.text()).replace('// --- Configuration ---', hooks + '// --- Configuration ---') });
       });
-      await page.goto('http://127.0.0.1:8000/index.html');
+      await page.goto(new URL('index.html', process.env.CLIMATE_TEST_URL || 'http://127.0.0.1:8000/').href);
       await page.waitForFunction(() => window.monthTest?.ready());
       if (cameraOnly) {
         // Fewer tube samples keep native input timing reliable with software rendering.
@@ -172,29 +183,54 @@ window.monthTest = {
           const state = await page.evaluate(() => monthTest.state());
           assert.ok(state.guides.every(guide => Math.abs(Math.sin(azimuth)) > 0.9 ? guide.opacity > 0.35 : guide.opacity < 0.01));
         }
-        for (const azimuth of [Math.PI / 3, -Math.PI / 3]) {
+        for (const azimuth of [0, Math.PI / 3, -Math.PI / 3, Math.PI / 2, -Math.PI / 2]) {
           await page.evaluate(angle => monthTest.view(Math.PI / 2, angle), azimuth);
           let ids;
           let previousDistance = Infinity;
-          for (const mix of [0, 0.25, 0.5, 0.75, 0.95, 1, 0.5, 0]) {
+          const opening = new Map();
+          for (const mix of [0, 0.25, 0.5, 0.75, 0.95, 1, 0.75, 0.5, 0.25, 0]) {
             await page.evaluate(value => monthTest.intermediate(value), mix);
             await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
             const state = await page.evaluate(() => monthTest.state());
+            assert.ok(state.yearGap > 1.8, 'The year column stays outside the unfolding data');
+            assert.ok(state.yearRight <= state.cameraRight, 'The year column stays inside the default frame');
             ids ??= state.allGuides.map(guide => guide.id);
             assert.deepEqual(state.allGuides.map(guide => guide.id), ids, 'Guides must be reused through the transition');
             const [a, , b] = state.allGuides;
             const distance = Math.hypot(a.x - b.x, a.z - b.z);
-            if (mix > 0 && previousDistance > 0.001) assert.ok(distance <= previousDistance + 1e-8);
+            if (opening.has(mix)) {
+              assert.deepEqual(state.allGuides, opening.get(mix), 'Closing retraces the opening motion');
+              continue;
+            }
+            opening.set(mix, state.allGuides);
+            assert.ok(distance <= previousDistance + 1e-8);
+            state.allGuides.forEach((guide, i) => {
+              const start = opening.get(0)[i];
+              const endX = -Math.sign(azimuth) * state.width / 2;
+              const endZ = state.guideTargets[Math.floor(i / 4)];
+              assert.ok(Math.abs(guide.x - (start.x + mix * (endX - start.x))) < 1e-7);
+              assert.ok(Math.abs(guide.z - (start.z + mix * (endZ - start.z))) < 1e-7);
+              if (azimuth && guide.side === Math.sign(azimuth)) assert.ok(guide.opacity > 0.59);
+              if (azimuth && guide.side !== Math.sign(azimuth) && mix >= 0.75) assert.equal(guide.opacity, 0);
+            });
             previousDistance = distance;
             if (mix === 1) {
               assert.ok(distance < 1e-8);
               assert.ok(Math.abs(a.x + Math.sign(Math.sin(azimuth)) * state.width / 2) < 1e-8);
               for (let i = 0; i < state.allGuides.length; i += 4) {
-                assert.ok(Math.abs(state.allGuides[i].opacity + state.allGuides[i + 2].opacity - 0.4) < 1e-8);
+                assert.ok(Math.abs(state.allGuides[i].opacity + state.allGuides[i + 2].opacity - (azimuth ? 0.6 : 0)) < 1e-8);
               }
             }
-            if (mix === 0.75) await page.screenshot({ path: join(output, name + '-merge-' + Math.sign(azimuth) + '.png') });
+            if (mix === 0.25 || mix === 0.5) {
+              await page.screenshot({ path: join(output, name + '-merge-' + Math.round(azimuth * 180 / Math.PI) + '-' + mix + '.png') });
+            }
           }
+        }
+        if (guidesOnly) {
+          assert.deepEqual(errors, []);
+          console.log(name + ': guide visibility, motion and reversal passed');
+          await context.close();
+          continue;
         }
         await page.evaluate(() => monthTest.intermediate(1));
         await page.evaluate(() => document.getElementById('helpersToggle').click());
