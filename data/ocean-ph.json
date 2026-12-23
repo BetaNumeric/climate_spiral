@@ -23,7 +23,7 @@
       "gridSha256": "02b8653ff8a32919f396511d6d5e859b1101c4f977a494e0b151635adedb96fb"
     }
   },
-  "through": "2026-10",
+  "through": "2026-11",
   "records": [
     {
       "month": "1985-01",
@@ -3538,6 +3538,13 @@
       "validAreaKm2": 349701846.2,
       "product": "nrt",
       "etag": "\"01d97b893e074afc5288cbb2774ecd1c\""
+    },
+    {
+      "month": "2026-11",
+      "ph": 8.040594,
+      "validAreaKm2": 349696453.2,
+      "product": "nrt",
+      "etag": "\"f104ce05ff57e5eef979e611e7725666\""
     }
   ]
 }
