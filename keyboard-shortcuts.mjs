@@ -23,7 +23,6 @@ export function setupKeyboardShortcuts({ target = document, actions, isBusy, has
             || ((event.repeat || event.shiftKey) && !stepKey)
             || event.getModifierState?.('AltGraph')) return;
 
-        // Escape can dismiss a panel even while its search field has focus.
         if (event.key === 'Escape') {
             if (actions.closePanels()) event.preventDefault();
             return;

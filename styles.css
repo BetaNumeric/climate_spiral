@@ -218,7 +218,6 @@ img {
     height: var(--controls-height);
 }
 
-/* Timeline Container - Fluid Width */
 #timelineContainer {
     position: absolute;
     bottom: 0;
@@ -235,7 +234,6 @@ img {
     gap: 15px;
     pointer-events: auto;
     
-    /* Animation properties */
     transition: opacity 0.3s ease, transform 0.3s ease, left 0.2s ease;
     overflow: hidden;
     white-space: nowrap;
@@ -243,7 +241,6 @@ img {
     box-sizing: border-box;
 }
 
-/* Collapsed State */
 #timelineContainer.collapsed {
     opacity: 0;
     transform: translateY(20px);
@@ -258,14 +255,12 @@ img {
     display: none;
 }
 
-/* Timeline Labels Responsive Logic */
 @media (max-width: 600px) {
     #timelineStart, #timelineEnd {
         display: none;
     }
 }
 
-/* Button Groups */
 #transportGroup,
 #buttonGroup {
     position: absolute;
@@ -427,7 +422,6 @@ img {
     body.embed-controls { padding-bottom: calc(44px + var(--mobile-controls-inset)); }
 }
 
-/* Range Slider Styling */
 input[type=range] {
     -webkit-appearance: none;
     appearance: none;
@@ -477,20 +471,18 @@ input[type=range]:focus { outline: none; }
 }
 .panel.visible { display: block; }
 
-/* Typography */
 h1, h2 { margin: 0 0 15px 0; font-size: 1.2rem; color: #ff9999; }
 h2 { color: #8b9be1; font-size: 1.1rem; border-bottom: 1px solid #333; padding-bottom: 10px; }
 p { font-size: 0.9rem; color: #ccc; margin-bottom: 8px; }
 a { color: #8b9be1; text-decoration: none; }
 a:hover { text-decoration: underline; }
 
-/* Legend */
 .legend {
     margin-top: 15px;
     width: 100%;
     height: 10px;
     border-radius: 2px;
-    position: relative; /* For marker positioning */
+    position: relative;
 }
 
 #legendMarker {
@@ -500,7 +492,7 @@ a:hover { text-decoration: underline; }
     width: 2px;
     background-color: #fff;
     box-shadow: 0 0 4px rgba(0,0,0,0.8);
-    left: 33.33%; /* Default center at 0 */
+    left: 33.33%;
     transition: left 0.1s linear;
     pointer-events: none;
 }
@@ -517,7 +509,6 @@ a:hover { text-decoration: underline; }
 #infoLocation { margin-bottom: 8px; color: #bbb; font-size: 0.8rem; overflow-wrap: anywhere; }
 #infoLocation:empty { display: none; }
 
-/* Close Button */
 .close-btn {
     position: absolute;
     top: 10px;
@@ -746,7 +737,6 @@ a:hover { text-decoration: underline; }
 .data-actions { display: flex; gap: 10px; }
 .data-actions .upload-label { flex: 1; min-width: 0; }
 
-/* Toggle Switch CSS */
 .switch {
     position: relative;
     display: inline-block;
@@ -791,7 +781,6 @@ input:checked + .slider-switch:before {
     background-color: white;
 }
 
-/* Slider Labels */
 .slider-label {
     display:flex; 
     justify-content:space-between; 
@@ -804,7 +793,6 @@ input:checked + .slider-switch:before {
     font-size:0.8rem;
 }
 
-/* Upload Button */
 .upload-label {
     background: #444;
     color: #fff;
@@ -893,7 +881,6 @@ input:checked + .slider-switch:before {
     display: none;
 }
 
-/* Drag Overlay */
 #dragOverlay {
     position: fixed;
     top: 0; left: 0; width: 100%; height: 100%;

@@ -758,7 +758,7 @@
             radialSegments: 12,
             curveSegments: 12,
             frustumSize: 45,
-            sceneScale: 1.28, // Increase to enlarge the spiral in both the viewer and video exports.
+            sceneScale: 1.28, // Shared by viewer and video export.
             outerRadius: 20,
             monthLabelOffset: 1.5,
             yearLabelOffset: 0.5,
@@ -907,7 +907,6 @@
         document.addEventListener('dragstart', preventNativeInteraction);
         document.addEventListener('dblclick', preventNativeInteraction);
 
-        // --- Initialization ---
         try {
             if (document.documentElement.classList.contains('app-styles-unavailable')) {
                 throw new Error('Stylesheet unavailable.');
@@ -958,7 +957,6 @@
             renderer.setPixelRatio(window.devicePixelRatio);
             (embedViewport ?? document.body).appendChild(renderer.domElement);
 
-            // Cameras
             perspectiveCamera = new THREE.PerspectiveCamera(45, viewerAspect, 1, 1000);
             
             const frustumSize = CONFIG.frustumSize;
@@ -978,7 +976,6 @@
 
             activeCamera = orthographicCamera;
 
-            // Controls
             cameraController = createCameraController({
                 THREE, OrbitControls, canvas: renderer.domElement,
                 getSceneState: () => ({ controls, activeCamera, perspectiveCamera, orthographicCamera, spiralHeight }),
@@ -1048,7 +1045,6 @@
                 }
             });
 
-            // Lighting
             const ambientLight = new THREE.AmbientLight(0xffffff, 0.6); 
             scene.add(ambientLight);
             
@@ -1458,7 +1454,7 @@
 
         function resetAnimation() {
             animationIndex = 0;
-            lastDrawnYear = -1; // Force redraw of year
+            lastDrawnYear = -1;
             if(spiralMesh) {
                 updateSpiralVisuals(); 
                 document.getElementById('timelineSlider').value = 0;
@@ -1732,7 +1728,8 @@
             return { radius, horizontalHalfWidth: hasGraph ? radius : spiralRadius + 2.5,
                 height: layouts.every(layout => layout === 1) ? spiralHeight : spiralHalfHeight * 2,
                 scale: CONFIG.sceneScale, spiralRadius, spiralHalfHeight, graph, sideFit: getSideFitHalfHeight(),
-                topFitRadius: fitTopView ? getTopFitRadius() : null };
+                topFitRadius: fitTopView ? getTopFitRadius() : null, foldLayout: monthlyLayout,
+                foldMargin: tubeMargin + (monthLabelsGroup?.visible ? CONFIG.monthLabelOffset + 1.5 : 0) };
         }
 
         function createYearIndicator() {
@@ -3018,7 +3015,6 @@
                 });
             });
             
-            // Axis ticks span the calendar range, including decades without observations.
             const lastYear = data[data.length - 1].year;
             const nextDecade = Math.floor(lastYear / 10) * 10 + 10;
             for (let year = Math.ceil(startYearData / 10) * 10; year <= nextDecade; year += 10) {
@@ -3214,13 +3210,16 @@
             // A taller timeline needs more vertical room, not more horizontal room.
             const spiralWidth = 2 * (getYearLabelRadius() + 2.5);
             const graphWidth = Math.min(verticalFrustum, 2 * layoutFrame.radius);
-            // Reserve room for the wide part of the fold on narrow screens, without tracking each moving edge.
-            const foldWidth = monthlyLayout.width * 0.45 * Math.sin(Math.PI * bend) * Math.sin(polar);
-            const horizontalFrustum = THREE.MathUtils.lerp(spiralWidth, graphWidth, bend) + foldWidth;
+            const horizontalFrustum = THREE.MathUtils.lerp(spiralWidth, graphWidth, bend);
             const referenceHeight = getMatchedHeight(2 * DEFAULT_TUBE_RADIUS);
             const stackWeight = THREE.MathUtils.smoothstep(spiralHeight, referenceHeight, 2 * referenceHeight);
             const sideFit = getSideFitHalfHeight() * THREE.MathUtils.lerp(1, stackScale, stackWeight);
-            const halfHeight = Math.max(verticalFrustum / 2, horizontalFrustum / (2 * aspect), sideFit);
+            let halfHeight = Math.max(verticalFrustum / 2, horizontalFrustum / (2 * aspect), sideFit);
+            if (bend > 0 && bend < 1 && yearLabelsGroup?.visible) {
+                const yearEdge = yearColumnOffset(controls.getAzimuthalAngle(), bend, monthlyLayout, layoutFrame, getYearLabelRadius()) + 2;
+                const needed = Math.max(0, yearEdge / aspect - halfHeight);
+                halfHeight += needed * layoutEase(polar / OPACITY_FADE_THRESHOLD);
+            }
             return fitTop ? fitTopHalfHeight(halfHeight, getTopFitRadius(), aspect, polar, bend) : halfHeight;
         }
         
@@ -3228,8 +3227,7 @@
             if (!spiralMesh) return;
             invalidateScene();
 
-            // Snap to full rings to prevent spikes
-            // Each segment (ring to ring) uses 6 * radial indices
+            // Draw whole rings to prevent spikes at the playback tip.
             const radialSegments = getSpiralRadialSegments();
             const stride = radialSegments * 6;
             const snappedIndex = Math.floor(animationIndex / stride) * stride;
@@ -3252,7 +3250,7 @@
                 if (data) {
                     endCapMesh.visible = spiralMesh.visible && !data.missing;
                     endCapMesh.position.copy(data.point);
-                    endCapMesh.material.color.setHex(0xffffff); // Highlight tip white
+                    endCapMesh.material.color.setHex(0xffffff);
                     
                     // Approximate tangent with neighboring points for end-cap orientation.
                     let targetPoint;

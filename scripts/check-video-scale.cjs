@@ -73,6 +73,7 @@ mkdirSync(output, { recursive: true });
               invalidateScene();
             },
             exportZoom() { return activeCamera.zoom; },
+            exportHalfHeight() { return activeCamera.top; },
             exportBounds() {
               const { layout } = videoController.testRecording;
               const { width, height } = layout.scene;
@@ -259,8 +260,18 @@ mkdirSync(output, { recursive: true });
         await page.click('#videoAddView');
         await steps.last().selectOption('graph-right');
         await startPortrait();
-        await checkPortrait('opening', 0.25);
-        await checkPortrait('graph-top', 0.5, { width: 0.80 });
+        let overheadHeight;
+        for (const progress of [0, 0.1, 0.25, 0.4, 0.5]) {
+          if (progress === 0.25) await checkPortrait('opening', progress);
+          else if (progress === 0.5) await checkPortrait('graph-top', progress, { width: 0.72 });
+          else {
+            const last = await page.evaluate(position => window.scaleTest.seekExportFrame(position), progress);
+            await page.waitForFunction(frame => window.scaleTest.exportFrameIndex() >= frame, last, { timeout: 60_000 });
+          }
+          const height = await page.evaluate(() => window.scaleTest.exportHalfHeight());
+          overheadHeight ??= height;
+          assert.ok(Math.abs(height - overheadHeight) < 1e-8, 'The overhead fold keeps a fixed scale');
+        }
         await checkPortrait('graph-tilt', 0.75);
         await checkPortrait('graph-right', 1, { height: 0.83 });
         await page.click('#videoExportBtn');

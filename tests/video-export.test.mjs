@@ -2,7 +2,36 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { VIDEO_EXPORT_FPS, getVideoDimensions, getVideoFramePlan, getVideoFrameTiming,
   getVideoLayout, getVideoOrbitFrame, getVideoGraphHalfHeight, getVideoBitrate, DEFAULT_VIDEO_CAMERA_PATH,
-  DEFAULT_VIDEO_MOVE_SECONDS, MAX_VIDEO_PATH_STEPS, getVideoDatasetTitle } from '../video-export.mjs';
+  DEFAULT_VIDEO_MOVE_SECONDS, MAX_VIDEO_PATH_STEPS, getVideoDatasetTitle, getVideoOverheadFraming } from '../video-export.mjs';
+import { graphLayout, unrollFrame, unrollPolar } from '../spiral-layout.mjs';
+
+test('one overhead scale covers the whole fold and its holds without affecting other views', () => {
+  const layout = graphLayout(5, 20);
+  const margin = 3;
+  const spiral = { layout: 0, polar: 0, azimuth: 0 };
+  const graph = { ...spiral, layout: 1 };
+  const front = { ...graph, polar: Math.PI / 2 };
+  for (const aspect of [9 / 16, 1, 16 / 9]) {
+    const base = 23 / Math.min(1, aspect);
+    const views = [spiral, spiral, graph, graph, front, graph];
+    const heights = getVideoOverheadFraming(views, aspect, layout, margin, base);
+    const [fit] = heights;
+    assert.deepEqual(heights, [fit, fit, fit, fit, null, null]);
+    assert.deepEqual(getVideoOverheadFraming([...views].reverse(), aspect, layout, margin, base), [...heights].reverse());
+    assert.deepEqual(getVideoOverheadFraming([graph, graph], aspect, layout, margin, base), [null, null]);
+    const orbit = getVideoOrbitFrame(34, 20, aspect).visibleHalfHeight;
+    assert.ok(fit >= base && fit < orbit);
+    for (let step = 0; step <= 50; step++) {
+      const mix = step / 50;
+      const frame = unrollFrame(mix, layout);
+      for (let sample = 0; sample <= 120; sample++) {
+        const { x, z } = unrollPolar(20, sample / 120, mix, layout);
+        assert.ok(Math.abs(x + frame.x) + 2.9 <= fit * aspect);
+        assert.ok(Math.abs(z + frame.z) + 2.9 <= fit);
+      }
+    }
+  }
+});
 
 const move = seconds => ({ type: 'view', seconds });
 
@@ -25,10 +54,11 @@ test('video presets use fixed encoder-friendly dimensions', () => {
   assert.deepEqual(getVideoDimensions('window', 0, 0, 391, 845), [390, 844]);
 });
 
-test('custom resolution validates dimensions and total pixel budget', () => {
+test('custom resolution allows square 4K and validates each dimension', () => {
   assert.deepEqual(getVideoDimensions('custom', 3840, 2160), [3840, 2160]);
+  assert.deepEqual(getVideoDimensions('custom', 3840, 3840), [3840, 3840]);
   assert.deepEqual(getVideoDimensions('custom', 720, 1280), [720, 1280]);
-  for (const [width, height] of [[1919, 1080], [0, 1080], [NaN, 1080], [1280, 127], [1280, Infinity], [128.5, 720], [3840, 3840]]) {
+  for (const [width, height] of [[1919, 1080], [0, 1080], [NaN, 1080], [1280, 127], [1280, Infinity], [128.5, 720], [3842, 2160], [2160, 3842]]) {
     assert.throws(() => getVideoDimensions('custom', width, height));
   }
   assert.throws(() => getVideoDimensions('unknown'));

@@ -135,7 +135,6 @@ export function createSpiralGeometry(THREE) {
             }
         }
 
-        // End Cap Indices (Triangle Fan)
         // Center -> i -> nextI produces Forward Normal (Out of tube end)
         const lastRingStart = capBase(numPoints - 1);
         for (let j = 0; j < radialSegments; j++) {
@@ -216,7 +215,7 @@ export function createSpiralGeometry(THREE) {
 
     function createDataLineGeometry(tubeGeometry, sourceMetadata, graphMetadata, radialSegments) {
         const geometry = new THREE.BufferGeometry();
-        // At zero radius each tube ring is one point. Share its morph and highlight buffers.
+        // A zero-radius tube shares its morph and highlight buffers with the line.
         geometry.setAttribute('position', tubeGeometry.attributes.position);
         geometry.setAttribute('color', tubeGeometry.attributes.color);
         const indices = (metadata, splitYears) => {

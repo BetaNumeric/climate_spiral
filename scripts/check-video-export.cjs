@@ -68,7 +68,6 @@ async function checkSeeking(page) {
     const frames = [];
     let callback;
     const collect = (_, info) => {
-      // Retain a few full-resolution reference frames from uninterrupted playback.
       if (info.mediaTime > 0.5 && info.mediaTime < 4.7 && (!frames.length || info.mediaTime - frames.at(-1).time > 0.5)) {
         frames.push({ time: info.mediaTime, pixels: sample() });
       }

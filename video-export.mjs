@@ -1,3 +1,5 @@
+import { unrollFrame, unrollPolar } from './spiral-layout.mjs';
+
 const PRESETS = {
   '1080p': [1920, 1080],
   portrait: [1080, 1920],
@@ -83,7 +85,6 @@ export function getVideoDimensions(preset, width, height, sourceWidth, sourceHei
   if (![width, height].every(value => Number.isInteger(value) && value >= 128 && value <= 3840 && value % 2 === 0)) {
     throw new Error('Width and height must be even numbers between 128 and 3840 pixels.');
   }
-  if (width * height > 3840 * 2160) throw new Error('Use a resolution of 8.3 megapixels or less.');
   return [width, height];
 }
 
@@ -122,6 +123,39 @@ export function getVideoGraphHalfHeight({ halfWidth, halfDepth, halfHeight, axis
   // Smooth the handoff between width-limited and height-limited framing during a turn.
   const fit = (widthFit + vertical + Math.hypot(widthFit - vertical, Math.max(widthFit, vertical) * 0.04)) / 2;
   return fit * 1.035;
+}
+
+export function getVideoOverheadFraming(views, aspect, layout, margin, minimumHalfHeight) {
+  const overhead = view => Math.abs(view.polar) < 1e-5 && Math.abs(view.azimuth) < 1e-5;
+  const heights = views.map(() => null);
+  let lockedHeight = minimumHalfHeight;
+  function measureFold() {
+    const point = {};
+    for (let step = 0; step <= 64; step++) {
+      const mix = step / 64;
+      const frame = unrollFrame(mix, layout);
+      for (const radius of [layout.minRadius, layout.maxRadius]) {
+        for (let sample = 0; sample <= 64; sample++) {
+          unrollPolar(radius, sample / 64, mix, layout, point);
+          lockedHeight = Math.max(lockedHeight, (Math.abs(point.x + frame.x) + margin) / aspect,
+            Math.abs(point.z + frame.z) + margin);
+        }
+      }
+    }
+  }
+  let measured = false;
+  for (let start = 0; start < views.length;) {
+    if (!overhead(views[start])) { start++; continue; }
+    let end = start + 1;
+    while (end < views.length && overhead(views[end])) end++;
+    // Include overhead holds so a fold never jumps to a new scale on its first or last frame.
+    if (views.slice(start + 1, end).some(view => view.layout !== views[start].layout)) {
+      if (!measured) { measureFold(); measured = true; }
+      heights.fill(lockedHeight, start, end);
+    }
+    start = end;
+  }
+  return heights;
 }
 
 export function getVideoBitrate(width, height) {

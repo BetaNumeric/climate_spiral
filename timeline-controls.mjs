@@ -82,7 +82,6 @@ export function setupStepButtons({ buttons, step, isBusy, document: ownerDocumen
             stop();
             suppressedClick = button;
             active = { button, direction, pointerId: event.pointerId, shift: event.shiftKey };
-            // Step immediately, then repeat only after a deliberate hold.
             if (!step(direction, event.shiftKey ? 12 : 1)) { stop(); return; }
             if (button.setPointerCapture) button.setPointerCapture(event.pointerId);
             timer = setTimeout(repeat, HOLD_DELAY_MS);
