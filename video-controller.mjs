@@ -1,6 +1,6 @@
 import { VIDEO_EXPORT_FPS, MAX_VIDEO_PATH_STEPS, DEFAULT_VIDEO_CAMERA_PATH, DEFAULT_VIDEO_MOVE_SECONDS,
     DEFAULT_VIDEO_PAUSE_SECONDS, getVideoDimensions, getVideoFramePlan, getVideoFrameTiming,
-    getVideoLayout, getVideoOrbitFrame, getVideoGraphHalfHeight, getVideoDatasetTitle, getVideoOverheadFraming } from './video-export.mjs';
+    getVideoLayout, getVideoOrbitFrame, getVideoGraphHalfHeight, getVideoDatasetTitle } from './video-export.mjs';
 import { fitTopHalfHeight } from './spiral-layout.mjs';
 import { setOrthographicFrame } from './camera-controller.mjs';
 import { BERKELEY_COUNTRY_CREDIT, BERKELEY_COUNTRY_SOURCE } from './country-temperature-data.mjs';
@@ -504,20 +504,15 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
         const { activeCamera, controls, spiralHeight } = getSceneState();
         const aspect = session.layout.scene.width / session.layout.scene.height;
         const { radius, horizontalHalfWidth, height: framingHeight, scale, topFitRadius,
-            spiralRadius, spiralHalfHeight, graph, sideFit, foldLayout, foldMargin } = getFraming(session.views);
+            spiralRadius, spiralHalfHeight, graph, sideFit } = getFraming(session.views);
         const { visibleHalfHeight, distance, far } = getVideoOrbitFrame(
             radius, framingHeight / 2,
             aspect, activeCamera.isPerspectiveCamera ? activeCamera.fov : null,
             scale, horizontalHalfWidth, sideFit
         );
-        const orbit = { distance, aspect, visibleHalfHeight, topFitRadius, graph,
+        session.orbit = { distance, aspect, visibleHalfHeight, topFitRadius, graph,
             wrappedHalfHeight: getVideoOrbitFrame(spiralRadius, spiralHalfHeight, aspect, null, scale,
                 spiralRadius + 2.5, sideFit).visibleHalfHeight };
-        orbit.overheadHeights = activeCamera.isOrthographicCamera ? getVideoOverheadFraming(
-            session.views, aspect, foldLayout, foldMargin,
-            Math.max(getVideoLayoutFit(orbit, 0, 0, 0), getVideoLayoutFit(orbit, 1, 0, 0))
-        ) : [];
-        session.orbit = orbit;
         activeCamera.zoom = 1;
         activeCamera.far = Math.max(session.savedCamera.far, far);
         controls.target.set(0, spiralHeight / 2, 0);
@@ -536,8 +531,7 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
         const { activeCamera, controls, layoutMix } = getSceneState();
         if (session.isCurrentOnly) return;
         const from = session.views[moveIndex];
-        const toIndex = Math.min(moveIndex + 1, session.views.length - 1);
-        const to = session.views[toIndex];
+        const to = session.views[Math.min(moveIndex + 1, session.views.length - 1)];
         const mix = THREE.MathUtils.lerp(from.layout, to.layout, turn);
         if (layoutMix !== mix) {
             setLayoutMix(mix);
@@ -545,22 +539,19 @@ export function createVideoController({ THREE, renderer, cameraController, fontF
         const polar = Math.max(0.000001, THREE.MathUtils.lerp(from.polar, to.polar, turn));
         const delta = Math.atan2(Math.sin(to.azimuth - from.azimuth), Math.cos(to.azimuth - from.azimuth));
         const azimuth = from.azimuth + delta * turn;
-        const { distance, aspect, visibleHalfHeight, overheadHeights } = session.orbit;
+        const { distance, aspect, visibleHalfHeight } = session.orbit;
         if (activeCamera.isOrthographicCamera) {
-            const fromHeight = overheadHeights[moveIndex], toHeight = overheadHeights[toIndex];
-            let halfHeight;
-            if (fromHeight !== null && toHeight !== null) {
-                halfHeight = fromHeight;
+            const overhead = Math.max(from.polar, to.polar) < 1e-5;
+            // Let the arc leave the frame during overhead moves rather than adding a zoom pulse.
+            if (overhead) {
+                const start = getVideoLayoutFit(session.orbit, from.layout, from.polar, from.azimuth);
+                const end = getVideoLayoutFit(session.orbit, to.layout, to.polar, to.azimuth);
+                setOrthographicFrame(activeCamera, aspect, THREE.MathUtils.lerp(start, end, turn));
             } else {
                 const fit = getVideoLayoutFit(session.orbit, mix, polar, azimuth);
-                const fromExtra = fromHeight === null ? 0
-                    : fromHeight - getVideoLayoutFit(session.orbit, from.layout, from.polar, from.azimuth);
-                const toExtra = toHeight === null ? 0
-                    : toHeight - getVideoLayoutFit(session.orbit, to.layout, to.polar, to.azimuth);
-                halfHeight = fit + Math.max(0, visibleHalfHeight - fit) * Math.sin(Math.PI * mix)
-                    + THREE.MathUtils.lerp(fromExtra, toExtra, turn);
+                const clearance = Math.max(0, visibleHalfHeight - fit) * Math.sin(Math.PI * mix);
+                setOrthographicFrame(activeCamera, aspect, fit + clearance);
             }
-            setOrthographicFrame(activeCamera, aspect, halfHeight);
         }
         activeCamera.position.set(
             controls.target.x + distance * Math.sin(polar) * Math.sin(azimuth),

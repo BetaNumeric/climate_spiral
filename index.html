@@ -1728,8 +1728,7 @@
             return { radius, horizontalHalfWidth: hasGraph ? radius : spiralRadius + 2.5,
                 height: layouts.every(layout => layout === 1) ? spiralHeight : spiralHalfHeight * 2,
                 scale: CONFIG.sceneScale, spiralRadius, spiralHalfHeight, graph, sideFit: getSideFitHalfHeight(),
-                topFitRadius: fitTopView ? getTopFitRadius() : null, foldLayout: monthlyLayout,
-                foldMargin: tubeMargin + (monthLabelsGroup?.visible ? CONFIG.monthLabelOffset + 1.5 : 0) };
+                topFitRadius: fitTopView ? getTopFitRadius() : null };
         }
 
         function createYearIndicator() {

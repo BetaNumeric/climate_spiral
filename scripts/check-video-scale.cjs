@@ -73,7 +73,7 @@ mkdirSync(output, { recursive: true });
               invalidateScene();
             },
             exportZoom() { return activeCamera.zoom; },
-            exportHalfHeight() { return activeCamera.top; },
+            exportFraming() { return { mix: layoutMix, halfHeight: activeCamera.top }; },
             exportBounds() {
               const { layout } = videoController.testRecording;
               const { width, height } = layout.scene;
@@ -225,7 +225,7 @@ mkdirSync(output, { recursive: true });
           await page.click('#videoExportBtn');
           await page.waitForFunction(() => window.scaleTest.exportFrameIndex() >= 3, null, { timeout: 60_000 });
         };
-        const checkPortrait = async (label, progress, { width = 0.1, height = 0.1 } = {}) => {
+        const checkPortrait = async (label, progress, { width = 0.1, height = 0.1, allowClipping = false } = {}) => {
           const last = await page.evaluate(position => window.scaleTest.seekExportFrame(position), progress);
           await page.waitForFunction(frame => window.scaleTest.exportFrameIndex() >= frame, last, { timeout: 60_000 });
           const bounds = await page.evaluate(() => window.scaleTest.exportBounds());
@@ -235,7 +235,7 @@ mkdirSync(output, { recursive: true });
           const usedWidth = (bounds.right - bounds.left) / bounds.width;
           console.log(`Portrait ${label}: ${(usedWidth * 100).toFixed(1)}% width, ${(usedHeight * 100).toFixed(1)}% height`);
           assert.ok(usedHeight > height && usedWidth > width, `portrait ${label} fills the allotted scene`);
-          assert.ok(bounds.left > 3 && bounds.right < bounds.width - 4
+          if (!allowClipping) assert.ok(bounds.left > 3 && bounds.right < bounds.width - 4
             && bounds.top > 3 && bounds.bottom < bounds.height - 4, `portrait ${label} stays inside the scene`);
           const portrait = await page.evaluate(() => window.scaleTest.exportFrame());
           writeFileSync(join(output, `video-${label}-portrait.png`), Buffer.from(portrait, 'base64'));
@@ -260,17 +260,22 @@ mkdirSync(output, { recursive: true });
         await page.click('#videoAddView');
         await steps.last().selectOption('graph-right');
         await startPortrait();
-        let overheadHeight;
+        const overheadFrames = [];
         for (const progress of [0, 0.1, 0.25, 0.4, 0.5]) {
-          if (progress === 0.25) await checkPortrait('opening', progress);
-          else if (progress === 0.5) await checkPortrait('graph-top', progress, { width: 0.72 });
+          if (progress === 0.25) await checkPortrait('opening', progress, { allowClipping: true });
+          else if (progress === 0.5) await checkPortrait('graph-top', progress, { width: 0.80 });
           else {
             const last = await page.evaluate(position => window.scaleTest.seekExportFrame(position), progress);
             await page.waitForFunction(frame => window.scaleTest.exportFrameIndex() >= frame, last, { timeout: 60_000 });
           }
-          const height = await page.evaluate(() => window.scaleTest.exportHalfHeight());
-          overheadHeight ??= height;
-          assert.ok(Math.abs(height - overheadHeight) < 1e-8, 'The overhead fold keeps a fixed scale');
+          overheadFrames.push(await page.evaluate(() => window.scaleTest.exportFraming()));
+        }
+        const first = overheadFrames[0], last = overheadFrames.at(-1);
+        assert.equal(first.mix, 0);
+        assert.equal(last.mix, 1);
+        for (const { mix, halfHeight } of overheadFrames) {
+          const expected = first.halfHeight + (last.halfHeight - first.halfHeight) * mix;
+          assert.ok(Math.abs(halfHeight - expected) < 1e-8, 'Overhead framing blends only between the endpoint scales');
         }
         await checkPortrait('graph-tilt', 0.75);
         await checkPortrait('graph-right', 1, { height: 0.83 });
